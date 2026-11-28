@@ -18,7 +18,7 @@ from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
-from app.models.enums import ReadingSource
+from app.models.enums import AnomalySeverity, ReadingSource
 
 if TYPE_CHECKING:
     from app.models.meter import Meter
@@ -55,6 +55,17 @@ class Reading(Base):
     is_anomaly: Mapped[bool] = mapped_column(
         Boolean, default=False, index=True, nullable=False
     )
+    anomaly_severity: Mapped[AnomalySeverity] = mapped_column(
+        SAEnum(
+            AnomalySeverity,
+            name="anomaly_severity_enum",
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        default=AnomalySeverity.NORMAL,
+        index=True,
+        nullable=False,
+    )
+    deviation_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
     anomaly_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     meter: Mapped[Meter] = relationship(back_populates="readings")

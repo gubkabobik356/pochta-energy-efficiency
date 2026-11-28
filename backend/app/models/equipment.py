@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import CheckConstraint, Date, ForeignKey, Integer, String
+from sqlalchemy import CheckConstraint, Date, ForeignKey, Integer, JSON, String
 from sqlalchemy import Enum as SAEnum
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -48,6 +49,11 @@ class Equipment(Base):
     last_maintenance_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     next_maintenance_date: Mapped[date] = mapped_column(Date, nullable=False)
     wear_percent: Mapped[int] = mapped_column(Integer, nullable=False)
+    custom_fields: Mapped[dict[str, Any]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        default=dict,
+        nullable=False,
+    )
 
     office: Mapped[Office] = relationship(back_populates="equipment")
     maintenance_tickets: Mapped[list[MaintenanceTicket]] = relationship(

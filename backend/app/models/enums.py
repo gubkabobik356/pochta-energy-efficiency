@@ -36,6 +36,14 @@ class ReadingSource(StrEnum):
     EXCEL_IMPORT = "excel_import"
 
 
+class AnomalySeverity(StrEnum):
+    """Severity level assigned by the energy anomaly detector."""
+
+    NORMAL = "normal"
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
 class EquipmentCategory(StrEnum):
     """Equipment functional group."""
 
@@ -53,6 +61,15 @@ class TicketType(StrEnum):
     EMERGENCY = "emergency"
 
 
+class WorkType(StrEnum):
+    """Category of operational / maintenance work in the log."""
+
+    CLEANING = "cleaning"
+    MAINTENANCE = "maintenance"
+    METER_VERIFICATION = "meter_verification"
+    REPAIR = "repair"
+
+
 class TicketPriority(StrEnum):
     """Maintenance ticket priority level."""
 
@@ -67,3 +84,68 @@ class TicketStatus(StrEnum):
     NEW = "new"
     IN_PROGRESS = "in_progress"
     DONE = "done"
+
+
+class ReferenceCategory(StrEnum):
+    """Configurable reference dictionary categories."""
+
+    OFFICE_TYPE = "office_type"
+    EQUIPMENT_TYPE = "equipment_type"
+    RESOURCE_TYPE = "resource_type"
+    WORK_TYPE = "work_type"
+
+
+class CustomFieldEntityType(StrEnum):
+    """Entities that support dynamic user-defined fields."""
+
+    OFFICE = "office"
+    EQUIPMENT = "equipment"
+
+
+class CustomFieldType(StrEnum):
+    """Supported data types for dynamic custom fields."""
+
+    TEXT = "text"
+    NUMBER = "number"
+    DATE = "date"
+    BOOLEAN = "boolean"
+
+
+class UserRole(StrEnum):
+    """Role-based access control roles for ПочтаЭнерго."""
+
+    OFFICE_STAFF = "office_staff"
+    OFFICE_HEAD = "office_head"
+    MAINTENANCE_SERVICE = "maintenance_service"
+    REGIONAL_MANAGER = "regional_manager"
+    ADMIN = "admin"
+
+
+RESOURCE_ALIASES: dict[str, ResourceType] = {
+    "electricity": ResourceType.ELECTRICITY,
+    "electric": ResourceType.ELECTRICITY,
+    "электроэнергия": ResourceType.ELECTRICITY,
+    "heat": ResourceType.HEATING,
+    "heating": ResourceType.HEATING,
+    "тепло": ResourceType.HEATING,
+    "теплоэнергия": ResourceType.HEATING,
+    "отопление": ResourceType.HEATING,
+    "cold_water": ResourceType.COLD_WATER,
+    "water": ResourceType.COLD_WATER,
+    "хвс": ResourceType.COLD_WATER,
+    "холодная вода": ResourceType.COLD_WATER,
+    "вода": ResourceType.COLD_WATER,
+    "hot_water": ResourceType.HOT_WATER,
+    "гвс": ResourceType.HOT_WATER,
+    "горячая вода": ResourceType.HOT_WATER,
+    "gas": ResourceType.GAS,
+    "газ": ResourceType.GAS,
+}
+
+
+def normalize_resource_type(raw: str) -> ResourceType:
+    """Normalize resource type codes and common Russian/English aliases."""
+    key = raw.strip().lower()
+    if key in RESOURCE_ALIASES:
+        return RESOURCE_ALIASES[key]
+    raise ValueError(f"Неизвестный тип ресурса: '{raw}'")

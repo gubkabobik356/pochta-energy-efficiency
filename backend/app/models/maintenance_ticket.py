@@ -1,4 +1,4 @@
-"""SQLAlchemy 2.0 model for maintenance tickets (заявки на ТО)."""
+"""SQLAlchemy 2.0 model for maintenance tickets and operational work log."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
-from app.models.enums import TicketPriority, TicketStatus, TicketType
+from app.models.enums import TicketPriority, TicketStatus, TicketType, WorkType
 
 if TYPE_CHECKING:
     from app.models.equipment import Equipment
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 
 class MaintenanceTicket(Base):
-    """Заявка на плановое, аварийное или автоматическое техобслуживание."""
+    """Заявка и запись журнала работ: ТО, уборки, поверки приборов учёта и ремонты."""
 
     __tablename__ = "maintenance_tickets"
 
@@ -44,6 +44,16 @@ class MaintenanceTicket(Base):
         index=True,
         nullable=False,
     )
+    work_type: Mapped[WorkType] = mapped_column(
+        SAEnum(
+            WorkType,
+            name="work_type_enum",
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        default=WorkType.MAINTENANCE,
+        index=True,
+        nullable=False,
+    )
     priority: Mapped[TicketPriority] = mapped_column(
         SAEnum(
             TicketPriority,
@@ -56,6 +66,10 @@ class MaintenanceTicket(Base):
     estimated_loss_per_day: Mapped[float] = mapped_column(
         Float, default=0.0, nullable=False
     )
+    estimated_savings_rub: Mapped[float] = mapped_column(
+        Float, default=0.0, nullable=False
+    )
+    recommendation_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[TicketStatus] = mapped_column(
         SAEnum(
             TicketStatus,
@@ -67,12 +81,17 @@ class MaintenanceTicket(Base):
         nullable=False,
     )
     assignee: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    contractor_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,
     )
     scheduled_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, index=True, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     office: Mapped[Office] = relationship(back_populates="maintenance_tickets")
     equipment: Mapped[Equipment | None] = relationship(

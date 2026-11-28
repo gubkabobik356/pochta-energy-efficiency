@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import TYPE_CHECKING
 
+from sqlalchemy import Date, Float, ForeignKey, Integer, String
 from sqlalchemy import Enum as SAEnum
-from sqlalchemy import Float, ForeignKey, Integer, String
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from app.core.database import Base
 from app.models.enums import ResourceType
@@ -39,6 +40,8 @@ class Meter(Base):
     serial_number: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     unit: Mapped[str] = mapped_column(String(20), nullable=False)
     tariff_rub: Mapped[float] = mapped_column(Float, nullable=False)
+    tariff_rate: Mapped[float] = synonym("tariff_rub")
+    next_verification_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     office: Mapped[Office] = relationship(back_populates="meters")
     readings: Mapped[list[Reading]] = relationship(

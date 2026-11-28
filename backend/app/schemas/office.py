@@ -1,10 +1,14 @@
 """Pydantic v2 schemas for postal offices and aggregated metrics."""
 
 from datetime import date
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.enums import BuildingType, HeatingType, ResourceType
+from app.models.enums import AnomalySeverity, BuildingType, HeatingType, ResourceType
+from app.schemas.equipment import EquipmentRead
+from app.schemas.maintenance_ticket import MaintenanceTicketRead
+from app.schemas.meter import MeterRead
 
 
 class OfficeBase(BaseModel):
@@ -20,6 +24,11 @@ class OfficeBase(BaseModel):
     heating_type: HeatingType
     staff_count: int
     daily_traffic: int
+    floors: int = 1
+    working_hours: str = "Пн-Пт 08:00-20:00, Сб 09:00-18:00"
+    responsible_person: str = "Начальник ОПС"
+    photo_url: str | None = None
+    custom_fields: dict[str, Any] = Field(default_factory=dict)
 
 
 class OfficeSummary(OfficeBase):
@@ -33,14 +42,42 @@ class OfficeSummary(OfficeBase):
     latest_month_cost_rub: float = 0.0
     total_12m_cost_rub: float = 0.0
     cost_per_sqm_rub: float = 0.0
+    cost_per_visitor_rub: float = 0.0
     latest_consumption_by_resource: dict[ResourceType, float] = Field(
         default_factory=dict
     )
     has_anomaly: bool = False
+    max_anomaly_severity: AnomalySeverity = AnomalySeverity.NORMAL
     anomaly_count: int = 0
     anomaly_reasons: list[str] = Field(default_factory=list)
     open_tickets_count: int = 0
     estimated_daily_loss_rub: float = 0.0
+    estimated_annual_savings_rub: float = 0.0
+
+
+class OfficeDetail(OfficeSummary):
+    """Detailed postal office passport including meters, equipment, and work log."""
+
+    meters: list[MeterRead] = Field(default_factory=list)
+    equipment: list[EquipmentRead] = Field(default_factory=list)
+    maintenance_tickets: list[MaintenanceTicketRead] = Field(default_factory=list)
+
+
+class OfficeUpdate(BaseModel):
+    """Partial update payload for an office card including validated custom_fields."""
+
+    name: str | None = Field(default=None, min_length=2, max_length=255)
+    address: str | None = Field(default=None, min_length=3, max_length=255)
+    area_sqm: float | None = Field(default=None, gt=0)
+    building_type: BuildingType | None = None
+    heating_type: HeatingType | None = None
+    staff_count: int | None = Field(default=None, ge=1)
+    daily_traffic: int | None = Field(default=None, ge=1)
+    floors: int | None = Field(default=None, ge=1)
+    working_hours: str | None = Field(default=None, max_length=120)
+    responsible_person: str | None = Field(default=None, max_length=160)
+    photo_url: str | None = Field(default=None, max_length=500)
+    custom_fields: dict[str, Any] | None = None
 
 
 class OfficeListResponse(BaseModel):

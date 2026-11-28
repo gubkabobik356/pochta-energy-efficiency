@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Enum as SAEnum
-from sqlalchemy import Float, Integer, String
+from sqlalchemy import Float, Integer, JSON, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
     from app.models.equipment import Equipment
     from app.models.maintenance_ticket import MaintenanceTicket
     from app.models.meter import Meter
+    from app.models.user import User
 
 
 class Office(Base):
@@ -49,6 +51,23 @@ class Office(Base):
     )
     staff_count: Mapped[int] = mapped_column(Integer, nullable=False)
     daily_traffic: Mapped[int] = mapped_column(Integer, nullable=False)
+    floors: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    working_hours: Mapped[str] = mapped_column(
+        String(120),
+        default="Пн-Пт 08:00-20:00, Сб 09:00-18:00",
+        nullable=False,
+    )
+    responsible_person: Mapped[str] = mapped_column(
+        String(160),
+        default="Начальник ОПС",
+        nullable=False,
+    )
+    photo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    custom_fields: Mapped[dict[str, Any]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        default=dict,
+        nullable=False,
+    )
 
     meters: Mapped[list[Meter]] = relationship(
         back_populates="office",
@@ -62,3 +81,4 @@ class Office(Base):
         back_populates="office",
         cascade="all, delete-orphan",
     )
+    users: Mapped[list[User]] = relationship(back_populates="office")
