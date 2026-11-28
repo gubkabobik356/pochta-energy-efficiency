@@ -221,3 +221,43 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+# ==========================================
+# Node.js / Vite / Frontend
+# ==========================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.npm
+.vite/
+dist-ssr/
+*.local
+frontend/dist/
+
+# ==========================================
+# Environment files
+# ==========================================
+.env
+.env.*
+!.env.example
+
+# ==========================================
+# Docker & Local DB data
+# ==========================================
+docker-compose.override.yml
+pgdata/
+
+# ==========================================
+# IDE & OS
+# ==========================================
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
