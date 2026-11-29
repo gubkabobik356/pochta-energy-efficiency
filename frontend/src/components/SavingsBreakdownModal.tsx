@@ -109,7 +109,7 @@ export function SavingsBreakdownModal({
 
     let verdict = `Параметры в допуске ±3 °C от графика (норма подачи ${normSupply} °C, обратки ${normReturn} °C). Оснований для штрафа РСО нет.`;
     if (hasUnderheat) {
-      verdict = `Выявлен недотоп: подача ниже нормы на ${underheatDiff} °C (факт ${tSup} °C при норме ${normSupply} °C для ${tOut} °C на улице). Есть законное основание для перерасчёта и штрафа РСО по ПП РФ №354.`;
+      verdict = `Выявлен недотоп: подача ниже нормы на ${underheatDiff} °C (факт ${tSup} °C при норме ${normSupply} °C для ${tOut} °C на улице). Есть основание для перерасчёта и штрафа РСО.`;
     } else if (hasReturnViolation) {
       verdict = `Выявлено нарушение температурного перепада: обратка завышена на +${returnOverDiff} °C (факт ${tRet} °C при норме ${normReturn} °C). Есть основание для претензии РСО.`;
     }
@@ -193,7 +193,7 @@ export function SavingsBreakdownModal({
         priority: "high",
         estimated_loss_per_day: Math.round(amount / 30),
         estimated_savings_rub: amount,
-        recommendation_text: `Направить акт замера температуры подачи/обратки (${supplyTemp}°/${returnTemp}°) в ${rsoSupplier} для перерасчёта по ПП РФ №354.`,
+        recommendation_text: `Направить акт замера температуры подачи/обратки (${supplyTemp}°/${returnTemp}°) в ${rsoSupplier} для перерасчёта.`,
         assignee: currentUser?.full_name ?? scopedOffice.responsible_person,
         contractor_name: rsoSupplier.trim() || "РСО",
         due_date: dueDate,
@@ -230,7 +230,7 @@ export function SavingsBreakdownModal({
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold backdrop-blur">
               <Calculator className="h-3.5 w-3.5" />
-              Методика энергоменеджмента ИСО 50001 и 261-ФЗ
+              Расчёт потенциала экономии
             </div>
             <h2
               id="savings-modal-title"
@@ -238,7 +238,7 @@ export function SavingsBreakdownModal({
             >
               {scopedOffice
                 ? `Детализация потенциальной экономии по отделению (ОПС ${scopedOffice.postal_code})`
-                : "Детализация расчёта потенциальной экономии (ИСО 50001)"}
+                : "Детализация расчёта потенциальной экономии"}
             </h2>
             <p className="mt-0.5 text-xs text-blue-100">
               {scopedOffice
@@ -281,7 +281,7 @@ export function SavingsBreakdownModal({
               }`}
             >
               <Gauge className="h-3.5 w-3.5" />
-              Окупаемость ПЗА (ROI)
+              Окупаемость ПЗА
             </button>
           </div>
 
@@ -814,7 +814,7 @@ export function SavingsBreakdownModal({
                     </div>
                     <div className="rounded-xl border border-slate-200 bg-white p-4">
                       <p className="text-xs font-semibold text-slate-500">
-                        Требуемый CAPEX
+                        Затраты на установку
                       </p>
                       <p className="mt-1 text-2xl font-extrabold text-slate-900">
                         {formatRub(pzaSummary.total_capex_rub)}
@@ -844,7 +844,7 @@ export function SavingsBreakdownModal({
                           : "—"}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-600">
-                        Срок возврата инвестиций (ROI)
+                        Срок окупаемости
                       </p>
                     </div>
                   </div>
@@ -857,7 +857,7 @@ export function SavingsBreakdownModal({
                           <th className="px-3 py-2.5">Регион</th>
                           <th className="px-2.5 py-2.5 text-right">Площадь</th>
                           <th className="px-2.5 py-2.5 text-right">Затраты на тепло / год</th>
-                          <th className="px-2.5 py-2.5 text-right">CAPEX ПЗА</th>
+                          <th className="px-2.5 py-2.5 text-right">Стоимость ПЗА</th>
                           <th className="px-2.5 py-2.5 text-right">Экономия / год</th>
                           <th className="px-3 py-2.5 text-right">Окупаемость</th>
                         </tr>

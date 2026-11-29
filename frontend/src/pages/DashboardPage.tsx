@@ -1089,7 +1089,7 @@ export function DashboardPage() {
                   {/* Actionable Recommendation */}
                   <div className="mt-3 rounded-xl border border-pochta-blue/15 bg-pochta-lighter/70 p-3">
                     <p className="text-[11px] font-bold uppercase tracking-wide text-pochta-dark">
-                      Техническая рекомендация ИСО 50001
+                      Рекомендация по устранению
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-slate-700">
                       {recommendation}
@@ -1194,7 +1194,7 @@ export function DashboardPage() {
                     <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs">
                       <div className="rounded-xl border border-slate-200 bg-white p-2.5">
                         <p className="text-[11px] text-slate-500">
-                          Стоимость комплекта (CAPEX)
+                          Стоимость установки комплекта
                         </p>
                         <p className="mt-0.5 font-extrabold text-slate-900">
                           {formatRub(ownPza.capex_rub)}
@@ -1232,7 +1232,7 @@ export function DashboardPage() {
                       }}
                       className="inline-flex items-center gap-1 rounded-xl bg-pochta-blue px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-pochta-dark"
                     >
-                      Расчёт ROI ПЗА
+                      Расчёт окупаемости ПЗА
                       <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -1318,7 +1318,7 @@ export function DashboardPage() {
               ? `${ownOffice.city}, ${ownOffice.address} · Персональные KPI, рекомендации и плановые работы вашего отделения`
               : isMaintenanceService
                 ? "Контроль аварийных отклонений, удельного энергопотребления и графика плановых работ ОЭЗ"
-                : "Оперативный мониторинг потребления энергоресурсов, удельных показателей ИСО 50001 и потенциала экономии"}
+                : "Оперативный мониторинг потребления энергоресурсов, удельных показателей и потенциала экономии"}
             {summary?.latest_period_date
               ? ` · Расчётный период: ${formatDateRu(summary.latest_period_date)}`
               : ""}

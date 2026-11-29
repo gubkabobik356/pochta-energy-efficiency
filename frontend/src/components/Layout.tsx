@@ -75,10 +75,7 @@ function buildNavItem(section: AppSection, role?: UserRole): NavItemConfig {
       return {
         section,
         path: "/readings",
-        label:
-          role === "office_staff"
-            ? "Учёт показаний (OCR)"
-            : "Учёт показаний",
+        label: "Учёт показаний",
         icon: Camera,
         match: (p) => p.startsWith("/readings"),
       };
@@ -205,7 +202,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   </span>
                 </div>
                 <p className="hidden text-[11px] font-medium text-slate-500 sm:block">
-                  Система энергоменеджмента ИСО 50001
+                  Система учёта и экономии энергоресурсов
                 </p>
               </div>
             </Link>
@@ -515,7 +512,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-2">
             <span className="font-semibold text-pochta-dark">ПочтаЭнерго</span>
             <span>·</span>
-            <span>Учёт энергоресурсов и энергоменеджмент по 261-ФЗ и ИСО 50001</span>
+            <span>Учёт энергоресурсов и контроль энергоэффективности</span>
           </div>
           {currentUser && (
             <div className="flex items-center gap-1.5">

@@ -301,7 +301,7 @@ export function OfficesPage() {
                     <th className="px-4 py-3.5">Приборы учёта</th>
                   )}
                   <th className="px-4 py-3.5">Паспорт</th>
-                  <th className="px-4 py-3.5">Статус ИСО 50001</th>
+                  <th className="px-4 py-3.5">Статус потребления</th>
                   <th className="px-4 py-3.5 text-center">Заявки ТО</th>
                   <th className="px-5 py-3.5 text-right">Действие</th>
                 </tr>
