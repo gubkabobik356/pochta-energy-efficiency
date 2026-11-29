@@ -1,0 +1,4331 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ПочтаЭнерго API",
+    "description": "Веб-сервис учёта энергоресурсов, выявления перерасхода и планирования техобслуживания отделений Почты России.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Проверка состояния сервиса",
+        "description": "Verify API availability and PostgreSQL connectivity.",
+        "operationId": "healthcheck_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Проверка состояния сервиса",
+        "description": "Verify API availability and PostgreSQL connectivity.",
+        "operationId": "healthcheck_api_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/demo-users": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Список 5 демо-пользователей для мгновенного переключения ролей",
+        "description": "Return 5 RBAC demo accounts for role-based UI switching.",
+        "operationId": "get_demo_users_api_v1_auth_demo_users_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoUsersResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offices": {
+      "get": {
+        "tags": [
+          "offices"
+        ],
+        "summary": "Список отделений ОПС с агрегированным потреблением и аномалиями",
+        "description": "Return postal offices with aggregated utility metrics and anomaly flags.",
+        "operationId": "get_offices_api_v1_offices_get",
+        "parameters": [
+          {
+            "name": "only_anomalies",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Вернуть только отделения с обнаруженными аномалиями",
+              "default": false,
+              "title": "Only Anomalies"
+            },
+            "description": "Вернуть только отделения с обнаруженными аномалиями"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offices/{office_id}": {
+      "get": {
+        "tags": [
+          "offices"
+        ],
+        "summary": "Полная карточка ОПС с приборами учёта, оборудованием и журналом работ",
+        "description": "Return detailed office passport by ID.",
+        "operationId": "get_office_api_v1_offices__office_id__get",
+        "parameters": [
+          {
+            "name": "office_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Office Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "offices"
+        ],
+        "summary": "Обновить карточку ОПС с валидацией пользовательских полей",
+        "description": "Update postal office attributes and validated custom_fields.",
+        "operationId": "patch_office_api_v1_offices__office_id__patch",
+        "parameters": [
+          {
+            "name": "office_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Office Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfficeUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/detect-anomalies": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Пересчёт аномалий энергопотребления по сети или конкретному ОПС",
+        "description": "Recalculate consumption anomalies and auto-generate critical tickets.",
+        "operationId": "run_anomaly_detection_api_v1_analytics_detect_anomalies_post",
+        "parameters": [
+          {
+            "name": "office_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ID отделения ОПС (если не указан — расчёт по всей сети)",
+              "title": "Office Id"
+            },
+            "description": "ID отделения ОПС (если не указан — расчёт по всей сети)"
+          },
+          {
+            "name": "period_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Дата расчётного периода (если не указана — последний период)",
+              "title": "Period Date"
+            },
+            "description": "Дата расчётного периода (если не указана — последний период)"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AnomalyDetectionRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnomalyDetectionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/dashboard-summary": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Сводные KPI дашборда: экономика, удельные показатели и графики ТО",
+        "description": "Return network-wide or single-office KPI summary for the dashboard.",
+        "operationId": "dashboard_summary_api_v1_analytics_dashboard_summary_get",
+        "parameters": [
+          {
+            "name": "office_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ID отделения ОПС (если указан — KPI строго по этому отделению)",
+              "title": "Office Id"
+            },
+            "description": "ID отделения ОПС (если указан — KPI строго по этому отделению)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/compare": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Сравнение выбранных ОПС между собой и с прошлым периодом",
+        "description": "Compare selected postal offices against peers and previous period.",
+        "operationId": "compare_offices_endpoint_api_v1_analytics_compare_get",
+        "parameters": [
+          {
+            "name": "office_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Список ID ОПС для сравнения (если не указан — все ОПС)",
+              "title": "Office Ids"
+            },
+            "description": "Список ID ОПС для сравнения (если не указан — все ОПС)"
+          },
+          {
+            "name": "resource_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ResourceType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Фильтр по ресурсу (electricity, heating, cold_water, gas)",
+              "title": "Resource Type"
+            },
+            "description": "Фильтр по ресурсу (electricity, heating, cold_water, gas)"
+          },
+          {
+            "name": "months",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 6,
+              "minimum": 1,
+              "description": "Длина периода в месяцах для сравнения с предыдущим периодом",
+              "default": 1,
+              "title": "Months"
+            },
+            "description": "Длина периода в месяцах для сравнения с предыдущим периодом"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeCompareResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/references": {
+      "get": {
+        "tags": [
+          "references"
+        ],
+        "summary": "Список элементов настраиваемых справочников",
+        "description": "List reference dictionary items.",
+        "operationId": "get_references_api_v1_references_get",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ReferenceCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Фильтр по категории справочника (office_type, equipment_type, resource_type, work_type)",
+              "title": "Category"
+            },
+            "description": "Фильтр по категории справочника (office_type, equipment_type, resource_type, work_type)"
+          },
+          {
+            "name": "only_active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Вернуть только активные элементы справочника",
+              "default": false,
+              "title": "Only Active"
+            },
+            "description": "Вернуть только активные элементы справочника"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceItemListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "references"
+        ],
+        "summary": "Создать элемент справочника без изменения кода",
+        "description": "Create a new reference item.",
+        "operationId": "post_reference_api_v1_references_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferenceItemCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceItemRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/references/{item_id}": {
+      "patch": {
+        "tags": [
+          "references"
+        ],
+        "summary": "Обновить элемент справочника",
+        "description": "Update a reference item by ID.",
+        "operationId": "patch_reference_api_v1_references__item_id__patch",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferenceItemUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceItemRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "references"
+        ],
+        "summary": "Удалить элемент справочника",
+        "description": "Delete a reference item by ID.",
+        "operationId": "remove_reference_api_v1_references__item_id__delete",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/custom-fields": {
+      "get": {
+        "tags": [
+          "references"
+        ],
+        "summary": "Список пользовательских полей (конструктор полей)",
+        "description": "List custom field definitions.",
+        "operationId": "get_custom_fields_api_v1_custom_fields_get",
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CustomFieldEntityType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Фильтр по сущности (office, equipment)",
+              "title": "Entity Type"
+            },
+            "description": "Фильтр по сущности (office, equipment)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFieldListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "references"
+        ],
+        "summary": "Добавить пользовательское поле для ОПС или оборудования",
+        "description": "Create a new dynamic custom field definition.",
+        "operationId": "post_custom_field_api_v1_custom_fields_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFieldDefinitionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFieldDefinitionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/custom-fields/{field_id}": {
+      "patch": {
+        "tags": [
+          "references"
+        ],
+        "summary": "Обновить пользовательское поле",
+        "description": "Update an existing custom field definition.",
+        "operationId": "patch_custom_field_api_v1_custom_fields__field_id__patch",
+        "parameters": [
+          {
+            "name": "field_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Field Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFieldDefinitionUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFieldDefinitionRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "references"
+        ],
+        "summary": "Удалить пользовательское поле",
+        "description": "Delete a custom field definition by ID.",
+        "operationId": "remove_custom_field_api_v1_custom_fields__field_id__delete",
+        "parameters": [
+          {
+            "name": "field_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Field Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/readings/ocr-upload": {
+      "post": {
+        "tags": [
+          "readings"
+        ],
+        "summary": "Распознавание показаний счётчика по фото (локальный OCR + Smart Fallback)",
+        "description": "Run local pytesseract OCR on an uploaded photo with Smart Fallback.",
+        "operationId": "ocr_upload_reading_api_v1_readings_ocr_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_ocr_upload_reading_api_v1_readings_ocr_upload_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrUploadResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/readings/confirm": {
+      "post": {
+        "tags": [
+          "readings"
+        ],
+        "summary": "Подтверждение и сохранение показания с мгновенной проверкой аномалий",
+        "description": "Persist confirmed meter reading and run immediate anomaly detection.",
+        "operationId": "confirm_reading_api_v1_readings_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadingConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingConfirmResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/readings/import-excel": {
+      "post": {
+        "tags": [
+          "readings"
+        ],
+        "summary": "Пакетный импорт показаний счётчиков из Excel (.xlsx) или CSV",
+        "description": "Import readings from an uploaded .xlsx or .csv file.",
+        "operationId": "import_excel_readings_api_v1_readings_import_excel_post",
+        "parameters": [
+          {
+            "name": "office_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ограничить импорт строками указанного ОПС",
+              "title": "Office Id"
+            },
+            "description": "Ограничить импорт строками указанного ОПС"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_excel_readings_api_v1_readings_import_excel_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExcelImportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/export-excel": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Выгрузка аналитического отчёта Excel (3 вкладки: ОПС, показания, график ТО)",
+        "description": "Stream the 3-worksheet Excel analytical report (network or single office).",
+        "operationId": "download_excel_report_api_v1_reports_export_excel_get",
+        "parameters": [
+          {
+            "name": "office_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ID ОПС для выгрузки отчёта строго по одному отделению",
+              "title": "Office Id"
+            },
+            "description": "ID ОПС для выгрузки отчёта строго по одному отделению"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/import-template": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Скачать Excel-шаблон для пакетного импорта показаний",
+        "description": "Stream an Excel template with sample rows for bulk readings import.",
+        "operationId": "download_import_template_api_v1_reports_import_template_get",
+        "parameters": [
+          {
+            "name": "office_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ID ОПС для генерации шаблона строго по счётчикам одного отделения",
+              "title": "Office Id"
+            },
+            "description": "ID ОПС для генерации шаблона строго по счётчикам одного отделения"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tickets": {
+      "get": {
+        "tags": [
+          "tickets"
+        ],
+        "summary": "Журнал работ, ТО, уборок и поверок приборов учёта",
+        "description": "List work log tickets filtered by office, work_type, or status.",
+        "operationId": "get_tickets_api_v1_tickets_get",
+        "parameters": [
+          {
+            "name": "office_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Office Id"
+            }
+          },
+          {
+            "name": "work_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WorkType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Work Type"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TicketStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "exclude_pending_approval",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Скрыть заявки, ещё не согласованные начальником ОПС",
+              "default": false,
+              "title": "Exclude Pending Approval"
+            },
+            "description": "Скрыть заявки, ещё не согласованные начальником ОПС"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MaintenanceTicketRead"
+                  },
+                  "title": "Response Get Tickets Api V1 Tickets Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tickets"
+        ],
+        "summary": "Создать запись в журнале работ / заявку на ТО",
+        "description": "Create a maintenance, cleaning, meter verification, or repair ticket.",
+        "operationId": "post_ticket_api_v1_tickets_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceTicketCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceTicketRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tickets/{ticket_id}": {
+      "patch": {
+        "tags": [
+          "tickets"
+        ],
+        "summary": "Обновить статус, подрядчика или отметку выполнения работы",
+        "description": "Update a maintenance ticket by ID.",
+        "operationId": "patch_ticket_api_v1_tickets__ticket_id__patch",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Ticket Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceTicketUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceTicketRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AnomaliesSummary": {
+        "properties": {
+          "normal_offices": {
+            "type": "integer",
+            "title": "Normal Offices"
+          },
+          "warning_offices": {
+            "type": "integer",
+            "title": "Warning Offices"
+          },
+          "critical_offices": {
+            "type": "integer",
+            "title": "Critical Offices"
+          },
+          "total_anomaly_readings": {
+            "type": "integer",
+            "title": "Total Anomaly Readings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "normal_offices",
+          "warning_offices",
+          "critical_offices",
+          "total_anomaly_readings"
+        ],
+        "title": "AnomaliesSummary",
+        "description": "Network-wide anomaly status breakdown."
+      },
+      "AnomalyDetectionItem": {
+        "properties": {
+          "office_id": {
+            "type": "integer",
+            "title": "Office Id"
+          },
+          "postal_code": {
+            "type": "string",
+            "title": "Postal Code"
+          },
+          "office_name": {
+            "type": "string",
+            "title": "Office Name"
+          },
+          "meter_id": {
+            "type": "integer",
+            "title": "Meter Id"
+          },
+          "reading_id": {
+            "type": "integer",
+            "title": "Reading Id"
+          },
+          "reading_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Reading Date"
+          },
+          "resource_type": {
+            "$ref": "#/components/schemas/ResourceType"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "consumption": {
+            "type": "number",
+            "title": "Consumption"
+          },
+          "cost_rub": {
+            "type": "number",
+            "title": "Cost Rub"
+          },
+          "consumption_per_sqm": {
+            "type": "number",
+            "title": "Consumption Per Sqm"
+          },
+          "consumption_per_visitor": {
+            "type": "number",
+            "title": "Consumption Per Visitor"
+          },
+          "history_baseline_per_sqm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Baseline Per Sqm"
+          },
+          "cluster_median_per_sqm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster Median Per Sqm"
+          },
+          "history_deviation_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Deviation Pct"
+          },
+          "cluster_deviation_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster Deviation Pct"
+          },
+          "deviation_pct": {
+            "type": "number",
+            "title": "Deviation Pct"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/AnomalySeverity"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "recommendation_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Text"
+          },
+          "estimated_annual_savings_rub": {
+            "type": "number",
+            "title": "Estimated Annual Savings Rub",
+            "default": 0.0
+          },
+          "ticket_created": {
+            "type": "boolean",
+            "title": "Ticket Created",
+            "default": false
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "office_id",
+          "postal_code",
+          "office_name",
+          "meter_id",
+          "reading_id",
+          "reading_date",
+          "resource_type",
+          "unit",
+          "consumption",
+          "cost_rub",
+          "consumption_per_sqm",
+          "consumption_per_visitor",
+          "deviation_pct",
+          "severity"
+        ],
+        "title": "AnomalyDetectionItem",
+        "description": "Single meter reading anomaly evaluation result."
+      },
+      "AnomalyDetectionRequest": {
+        "properties": {
+          "office_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Id"
+          },
+          "period_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Date"
+          }
+        },
+        "type": "object",
+        "title": "AnomalyDetectionRequest",
+        "description": "Optional parameters for triggering anomaly recalculation."
+      },
+      "AnomalyDetectionResponse": {
+        "properties": {
+          "checked_readings": {
+            "type": "integer",
+            "title": "Checked Readings"
+          },
+          "normal_count": {
+            "type": "integer",
+            "title": "Normal Count"
+          },
+          "warnings_count": {
+            "type": "integer",
+            "title": "Warnings Count"
+          },
+          "critical_count": {
+            "type": "integer",
+            "title": "Critical Count"
+          },
+          "tickets_created": {
+            "type": "integer",
+            "title": "Tickets Created"
+          },
+          "total_potential_annual_savings_rub": {
+            "type": "number",
+            "title": "Total Potential Annual Savings Rub"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AnomalyDetectionItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "checked_readings",
+          "normal_count",
+          "warnings_count",
+          "critical_count",
+          "tickets_created",
+          "total_potential_annual_savings_rub"
+        ],
+        "title": "AnomalyDetectionResponse",
+        "description": "Aggregated response for POST /api/v1/analytics/detect-anomalies."
+      },
+      "AnomalySeverity": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "warning",
+          "critical"
+        ],
+        "title": "AnomalySeverity",
+        "description": "Severity level assigned by the energy anomaly detector."
+      },
+      "Body_import_excel_readings_api_v1_readings_import_excel_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "title": "File",
+            "description": "Файл Excel (.xlsx) или CSV"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_excel_readings_api_v1_readings_import_excel_post"
+      },
+      "Body_ocr_upload_reading_api_v1_readings_ocr_upload_post": {
+        "properties": {
+          "meter_id": {
+            "type": "integer",
+            "title": "Meter Id",
+            "description": "ID прибора учёта"
+          },
+          "reading_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reading Date",
+            "description": "Дата показания (по умолчанию сегодня)"
+          },
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "title": "File",
+            "description": "Фотография циферблата счётчика"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meter_id",
+          "file"
+        ],
+        "title": "Body_ocr_upload_reading_api_v1_readings_ocr_upload_post"
+      },
+      "BuildingType": {
+        "type": "string",
+        "enum": [
+          "detached",
+          "residential_ground"
+        ],
+        "title": "BuildingType",
+        "description": "Architectural placement of a postal office."
+      },
+      "CustomFieldDefinitionCreate": {
+        "properties": {
+          "entity_type": {
+            "$ref": "#/components/schemas/CustomFieldEntityType"
+          },
+          "field_key": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$",
+            "title": "Field Key"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "field_type": {
+            "$ref": "#/components/schemas/CustomFieldType"
+          },
+          "is_required": {
+            "type": "boolean",
+            "title": "Is Required",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_type",
+          "field_key",
+          "label",
+          "field_type"
+        ],
+        "title": "CustomFieldDefinitionCreate",
+        "description": "Payload to define a new dynamic custom field without code changes."
+      },
+      "CustomFieldDefinitionRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "entity_type": {
+            "$ref": "#/components/schemas/CustomFieldEntityType"
+          },
+          "field_key": {
+            "type": "string",
+            "title": "Field Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "field_type": {
+            "$ref": "#/components/schemas/CustomFieldType"
+          },
+          "is_required": {
+            "type": "boolean",
+            "title": "Is Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "entity_type",
+          "field_key",
+          "label",
+          "field_type",
+          "is_required"
+        ],
+        "title": "CustomFieldDefinitionRead",
+        "description": "Public representation of a custom field definition."
+      },
+      "CustomFieldDefinitionUpdate": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "field_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomFieldType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Required"
+          }
+        },
+        "type": "object",
+        "title": "CustomFieldDefinitionUpdate",
+        "description": "Payload to update an existing custom field definition."
+      },
+      "CustomFieldEntityType": {
+        "type": "string",
+        "enum": [
+          "office",
+          "equipment"
+        ],
+        "title": "CustomFieldEntityType",
+        "description": "Entities that support dynamic user-defined fields."
+      },
+      "CustomFieldListResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldDefinitionRead"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "CustomFieldListResponse",
+        "description": "List wrapper for custom field definitions."
+      },
+      "CustomFieldType": {
+        "type": "string",
+        "enum": [
+          "text",
+          "number",
+          "date",
+          "boolean"
+        ],
+        "title": "CustomFieldType",
+        "description": "Supported data types for dynamic custom fields."
+      },
+      "DashboardSummaryResponse": {
+        "properties": {
+          "latest_period_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Period Date"
+          },
+          "offices_count": {
+            "type": "integer",
+            "title": "Offices Count"
+          },
+          "total_area_sqm": {
+            "type": "number",
+            "title": "Total Area Sqm"
+          },
+          "total_daily_traffic": {
+            "type": "integer",
+            "title": "Total Daily Traffic"
+          },
+          "latest_month_cost_rub": {
+            "type": "number",
+            "title": "Latest Month Cost Rub"
+          },
+          "total_12m_cost_rub": {
+            "type": "number",
+            "title": "Total 12M Cost Rub"
+          },
+          "latest_month_electricity_kwh": {
+            "type": "number",
+            "title": "Latest Month Electricity Kwh"
+          },
+          "total_12m_electricity_kwh": {
+            "type": "number",
+            "title": "Total 12M Electricity Kwh"
+          },
+          "avg_cost_per_sqm_rub": {
+            "type": "number",
+            "title": "Avg Cost Per Sqm Rub"
+          },
+          "avg_electricity_per_sqm_kwh": {
+            "type": "number",
+            "title": "Avg Electricity Per Sqm Kwh"
+          },
+          "avg_cost_per_visitor_rub": {
+            "type": "number",
+            "title": "Avg Cost Per Visitor Rub"
+          },
+          "avg_electricity_per_visitor_kwh": {
+            "type": "number",
+            "title": "Avg Electricity Per Visitor Kwh"
+          },
+          "potential_annual_savings_rub": {
+            "type": "number",
+            "title": "Potential Annual Savings Rub"
+          },
+          "consumption_by_resource": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceConsumptionSummary"
+            },
+            "type": "array",
+            "title": "Consumption By Resource"
+          },
+          "monthly_dynamics": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyResourcePoint"
+            },
+            "type": "array",
+            "title": "Monthly Dynamics"
+          },
+          "savings_breakdown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavingsBreakdownSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "anomalies_summary": {
+            "$ref": "#/components/schemas/AnomaliesSummary"
+          },
+          "maintenance_summary": {
+            "$ref": "#/components/schemas/MaintenanceSummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "offices_count",
+          "total_area_sqm",
+          "total_daily_traffic",
+          "latest_month_cost_rub",
+          "total_12m_cost_rub",
+          "latest_month_electricity_kwh",
+          "total_12m_electricity_kwh",
+          "avg_cost_per_sqm_rub",
+          "avg_electricity_per_sqm_kwh",
+          "avg_cost_per_visitor_rub",
+          "avg_electricity_per_visitor_kwh",
+          "potential_annual_savings_rub",
+          "anomalies_summary",
+          "maintenance_summary"
+        ],
+        "title": "DashboardSummaryResponse",
+        "description": "Executive KPI summary for GET /api/v1/analytics/dashboard-summary."
+      },
+      "DemoUserRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "role_label": {
+            "type": "string",
+            "title": "Role Label"
+          },
+          "position": {
+            "type": "string",
+            "title": "Position"
+          },
+          "office_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Id"
+          },
+          "office_postal_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Postal Code"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "full_name",
+          "email",
+          "role",
+          "role_label",
+          "position",
+          "is_active"
+        ],
+        "title": "DemoUserRead",
+        "description": "Public representation of a demo user for instant role switching."
+      },
+      "DemoUsersResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DemoUserRead"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "DemoUsersResponse",
+        "description": "Response for GET /api/v1/auth/demo-users."
+      },
+      "EquipmentCategory": {
+        "type": "string",
+        "enum": [
+          "heating",
+          "hvac",
+          "metering",
+          "lighting"
+        ],
+        "title": "EquipmentCategory",
+        "description": "Equipment functional group."
+      },
+      "EquipmentRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "office_id": {
+            "type": "integer",
+            "title": "Office Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "category": {
+            "$ref": "#/components/schemas/EquipmentCategory"
+          },
+          "install_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Install Date"
+          },
+          "last_maintenance_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Maintenance Date"
+          },
+          "next_maintenance_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Next Maintenance Date"
+          },
+          "wear_percent": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Wear Percent"
+          },
+          "custom_fields": {
+            "type": "object",
+            "title": "Custom Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "office_id",
+          "name",
+          "category",
+          "install_date",
+          "next_maintenance_date",
+          "wear_percent"
+        ],
+        "title": "EquipmentRead",
+        "description": "Public representation of office equipment."
+      },
+      "ExcelImportResponse": {
+        "properties": {
+          "imported_count": {
+            "type": "integer",
+            "title": "Imported Count"
+          },
+          "updated_count": {
+            "type": "integer",
+            "title": "Updated Count"
+          },
+          "skipped_count": {
+            "type": "integer",
+            "title": "Skipped Count"
+          },
+          "anomalies_detected": {
+            "type": "integer",
+            "title": "Anomalies Detected"
+          },
+          "tickets_created": {
+            "type": "integer",
+            "title": "Tickets Created"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "imported_count",
+          "updated_count",
+          "skipped_count",
+          "anomalies_detected",
+          "tickets_created"
+        ],
+        "title": "ExcelImportResponse",
+        "description": "Summary of bulk readings import from Excel/CSV."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "unavailable"
+            ],
+            "title": "Database"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "version",
+          "database"
+        ],
+        "title": "HealthResponse",
+        "description": "Health status returned by the API healthcheck endpoint."
+      },
+      "HeatingType": {
+        "type": "string",
+        "enum": [
+          "central",
+          "electric",
+          "gas"
+        ],
+        "title": "HeatingType",
+        "description": "Primary heating system installed at an office."
+      },
+      "MaintenanceSummary": {
+        "properties": {
+          "total_tickets": {
+            "type": "integer",
+            "title": "Total Tickets"
+          },
+          "by_work_type": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/WorkType"
+            },
+            "type": "object",
+            "title": "By Work Type"
+          },
+          "pending_approval_count": {
+            "type": "integer",
+            "title": "Pending Approval Count",
+            "default": 0
+          },
+          "open_count": {
+            "type": "integer",
+            "title": "Open Count"
+          },
+          "in_progress_count": {
+            "type": "integer",
+            "title": "In Progress Count"
+          },
+          "done_count": {
+            "type": "integer",
+            "title": "Done Count"
+          },
+          "overdue_count": {
+            "type": "integer",
+            "title": "Overdue Count"
+          },
+          "upcoming_14d_count": {
+            "type": "integer",
+            "title": "Upcoming 14D Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_tickets",
+          "open_count",
+          "in_progress_count",
+          "done_count",
+          "overdue_count",
+          "upcoming_14d_count"
+        ],
+        "title": "MaintenanceSummary",
+        "description": "Breakdown of operational work log (TO, cleaning, meter verifications, repairs)."
+      },
+      "MaintenanceTicketCreate": {
+        "properties": {
+          "office_id": {
+            "type": "integer",
+            "title": "Office Id"
+          },
+          "equipment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equipment Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 3,
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Description"
+          },
+          "ticket_type": {
+            "$ref": "#/components/schemas/TicketType",
+            "default": "planned"
+          },
+          "work_type": {
+            "$ref": "#/components/schemas/WorkType",
+            "default": "maintenance"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/TicketPriority",
+            "default": "medium"
+          },
+          "estimated_loss_per_day": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Estimated Loss Per Day",
+            "default": 0.0
+          },
+          "estimated_savings_rub": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Estimated Savings Rub",
+            "default": 0.0
+          },
+          "recommendation_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Text"
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          },
+          "contractor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contractor Name"
+          },
+          "scheduled_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Date"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "office_id",
+          "title",
+          "description"
+        ],
+        "title": "MaintenanceTicketCreate",
+        "description": "Payload to create a new work log / maintenance ticket."
+      },
+      "MaintenanceTicketRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "office_id": {
+            "type": "integer",
+            "title": "Office Id"
+          },
+          "equipment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equipment Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "ticket_type": {
+            "$ref": "#/components/schemas/TicketType"
+          },
+          "work_type": {
+            "$ref": "#/components/schemas/WorkType",
+            "default": "maintenance"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/TicketPriority"
+          },
+          "estimated_loss_per_day": {
+            "type": "number",
+            "title": "Estimated Loss Per Day",
+            "default": 0.0
+          },
+          "estimated_savings_rub": {
+            "type": "number",
+            "title": "Estimated Savings Rub",
+            "default": 0.0
+          },
+          "recommendation_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Text"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TicketStatus"
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          },
+          "contractor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contractor Name"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "scheduled_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Date"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "completed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed By Name"
+          },
+          "completed_by_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed By Role"
+          },
+          "approved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Name"
+          },
+          "approved_by_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Role"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "office_id",
+          "title",
+          "description",
+          "ticket_type",
+          "priority",
+          "status",
+          "created_at"
+        ],
+        "title": "MaintenanceTicketRead",
+        "description": "Public representation of a maintenance ticket / work log item."
+      },
+      "MaintenanceTicketUpdate": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "work_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TicketPriority"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TicketStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          },
+          "contractor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contractor Name"
+          },
+          "scheduled_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Date"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "completed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed By Name"
+          },
+          "completed_by_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed By Role"
+          },
+          "approved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Name"
+          },
+          "approved_by_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Role"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "recommendation_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Text"
+          },
+          "estimated_savings_rub": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Savings Rub"
+          }
+        },
+        "type": "object",
+        "title": "MaintenanceTicketUpdate",
+        "description": "Partial update for a maintenance ticket / work log entry."
+      },
+      "MeterRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "office_id": {
+            "type": "integer",
+            "title": "Office Id"
+          },
+          "resource_type": {
+            "$ref": "#/components/schemas/ResourceType"
+          },
+          "serial_number": {
+            "type": "string",
+            "title": "Serial Number"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "tariff_rub": {
+            "type": "number",
+            "title": "Tariff Rub"
+          },
+          "next_verification_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Verification Date"
+          },
+          "tariff_rate": {
+            "type": "number",
+            "title": "Tariff Rate",
+            "description": "Tariff rate in rubles per unit of resource (alias for tariff_rub).",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "office_id",
+          "resource_type",
+          "serial_number",
+          "unit",
+          "tariff_rub",
+          "tariff_rate"
+        ],
+        "title": "MeterRead",
+        "description": "Public representation of a utility meter."
+      },
+      "MonthlyResourcePoint": {
+        "properties": {
+          "period_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Period Date"
+          },
+          "electricity": {
+            "type": "number",
+            "title": "Electricity",
+            "default": 0.0
+          },
+          "heating": {
+            "type": "number",
+            "title": "Heating",
+            "default": 0.0
+          },
+          "cold_water": {
+            "type": "number",
+            "title": "Cold Water",
+            "default": 0.0
+          },
+          "hot_water": {
+            "type": "number",
+            "title": "Hot Water",
+            "default": 0.0
+          },
+          "gas": {
+            "type": "number",
+            "title": "Gas",
+            "default": 0.0
+          },
+          "total_cost_rub": {
+            "type": "number",
+            "title": "Total Cost Rub",
+            "default": 0.0
+          },
+          "anomaly_count": {
+            "type": "integer",
+            "title": "Anomaly Count",
+            "default": 0
+          },
+          "has_anomaly": {
+            "type": "boolean",
+            "title": "Has Anomaly",
+            "default": false
+          },
+          "avg_outside_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Outside Temp C"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period_date"
+        ],
+        "title": "MonthlyResourcePoint",
+        "description": "Monthly network-wide consumption totals by resource with anomaly peak count."
+      },
+      "OcrUploadResponse": {
+        "properties": {
+          "meter_id": {
+            "type": "integer",
+            "title": "Meter Id"
+          },
+          "serial_number": {
+            "type": "string",
+            "title": "Serial Number"
+          },
+          "resource_type": {
+            "$ref": "#/components/schemas/ResourceType"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "recognized_value": {
+            "type": "number",
+            "title": "Recognized Value"
+          },
+          "raw_ocr_text": {
+            "type": "string",
+            "title": "Raw Ocr Text"
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence"
+          },
+          "is_fallback": {
+            "type": "boolean",
+            "title": "Is Fallback"
+          },
+          "previous_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Value"
+          },
+          "estimated_consumption": {
+            "type": "number",
+            "title": "Estimated Consumption",
+            "default": 0.0
+          },
+          "estimated_cost_rub": {
+            "type": "number",
+            "title": "Estimated Cost Rub",
+            "default": 0.0
+          },
+          "reading_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Reading Date"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meter_id",
+          "serial_number",
+          "resource_type",
+          "unit",
+          "recognized_value",
+          "raw_ocr_text",
+          "confidence",
+          "is_fallback",
+          "reading_date",
+          "message"
+        ],
+        "title": "OcrUploadResponse",
+        "description": "Result of local OCR recognition on an uploaded meter photo."
+      },
+      "OfficeCompareMetric": {
+        "properties": {
+          "office_id": {
+            "type": "integer",
+            "title": "Office Id"
+          },
+          "postal_code": {
+            "type": "string",
+            "title": "Postal Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "building_type": {
+            "$ref": "#/components/schemas/BuildingType"
+          },
+          "area_sqm": {
+            "type": "number",
+            "title": "Area Sqm"
+          },
+          "daily_traffic": {
+            "type": "integer",
+            "title": "Daily Traffic"
+          },
+          "current_period_cost_rub": {
+            "type": "number",
+            "title": "Current Period Cost Rub"
+          },
+          "previous_period_cost_rub": {
+            "type": "number",
+            "title": "Previous Period Cost Rub"
+          },
+          "cost_change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Change Pct"
+          },
+          "current_period_consumption": {
+            "type": "number",
+            "title": "Current Period Consumption"
+          },
+          "previous_period_consumption": {
+            "type": "number",
+            "title": "Previous Period Consumption"
+          },
+          "consumption_change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumption Change Pct"
+          },
+          "cost_per_sqm_rub": {
+            "type": "number",
+            "title": "Cost Per Sqm Rub"
+          },
+          "cost_per_visitor_rub": {
+            "type": "number",
+            "title": "Cost Per Visitor Rub"
+          },
+          "consumption_per_sqm": {
+            "type": "number",
+            "title": "Consumption Per Sqm"
+          },
+          "consumption_per_visitor": {
+            "type": "number",
+            "title": "Consumption Per Visitor"
+          },
+          "consumption_by_resource": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ResourceType"
+            },
+            "type": "object",
+            "title": "Consumption By Resource"
+          },
+          "cost_by_resource": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ResourceType"
+            },
+            "type": "object",
+            "title": "Cost By Resource"
+          },
+          "efficiency_rank": {
+            "type": "integer",
+            "title": "Efficiency Rank"
+          }
+        },
+        "type": "object",
+        "required": [
+          "office_id",
+          "postal_code",
+          "name",
+          "building_type",
+          "area_sqm",
+          "daily_traffic",
+          "current_period_cost_rub",
+          "previous_period_cost_rub",
+          "current_period_consumption",
+          "previous_period_consumption",
+          "cost_per_sqm_rub",
+          "cost_per_visitor_rub",
+          "consumption_per_sqm",
+          "consumption_per_visitor",
+          "efficiency_rank"
+        ],
+        "title": "OfficeCompareMetric",
+        "description": "Comparison row for a single postal office."
+      },
+      "OfficeCompareResponse": {
+        "properties": {
+          "months": {
+            "type": "integer",
+            "title": "Months"
+          },
+          "resource_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResourceType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_period_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Period Start"
+          },
+          "current_period_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Period End"
+          },
+          "previous_period_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Period Start"
+          },
+          "previous_period_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Period End"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OfficeCompareMetric"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "months"
+        ],
+        "title": "OfficeCompareResponse",
+        "description": "Response for GET /api/v1/analytics/compare."
+      },
+      "OfficeDetail": {
+        "properties": {
+          "postal_code": {
+            "type": "string",
+            "title": "Postal Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "region": {
+            "type": "string",
+            "title": "Region"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "area_sqm": {
+            "type": "number",
+            "title": "Area Sqm"
+          },
+          "building_type": {
+            "$ref": "#/components/schemas/BuildingType"
+          },
+          "heating_type": {
+            "$ref": "#/components/schemas/HeatingType"
+          },
+          "staff_count": {
+            "type": "integer",
+            "title": "Staff Count"
+          },
+          "daily_traffic": {
+            "type": "integer",
+            "title": "Daily Traffic"
+          },
+          "floors": {
+            "type": "integer",
+            "title": "Floors",
+            "default": 1
+          },
+          "year_built": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year Built"
+          },
+          "working_hours": {
+            "type": "string",
+            "title": "Working Hours",
+            "default": "Пн-Пт 08:00-20:00, Сб 09:00-18:00"
+          },
+          "responsible_person": {
+            "type": "string",
+            "title": "Responsible Person",
+            "default": "Начальник ОПС"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "custom_fields": {
+            "type": "object",
+            "title": "Custom Fields"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "meters_count": {
+            "type": "integer",
+            "title": "Meters Count",
+            "default": 0
+          },
+          "latest_reading_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Reading Date"
+          },
+          "latest_month_cost_rub": {
+            "type": "number",
+            "title": "Latest Month Cost Rub",
+            "default": 0.0
+          },
+          "total_12m_cost_rub": {
+            "type": "number",
+            "title": "Total 12M Cost Rub",
+            "default": 0.0
+          },
+          "cost_per_sqm_rub": {
+            "type": "number",
+            "title": "Cost Per Sqm Rub",
+            "default": 0.0
+          },
+          "cost_per_visitor_rub": {
+            "type": "number",
+            "title": "Cost Per Visitor Rub",
+            "default": 0.0
+          },
+          "latest_consumption_by_resource": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ResourceType"
+            },
+            "type": "object",
+            "title": "Latest Consumption By Resource"
+          },
+          "has_anomaly": {
+            "type": "boolean",
+            "title": "Has Anomaly",
+            "default": false
+          },
+          "max_anomaly_severity": {
+            "$ref": "#/components/schemas/AnomalySeverity",
+            "default": "normal"
+          },
+          "anomaly_count": {
+            "type": "integer",
+            "title": "Anomaly Count",
+            "default": 0
+          },
+          "anomaly_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Anomaly Reasons"
+          },
+          "open_tickets_count": {
+            "type": "integer",
+            "title": "Open Tickets Count",
+            "default": 0
+          },
+          "estimated_daily_loss_rub": {
+            "type": "number",
+            "title": "Estimated Daily Loss Rub",
+            "default": 0.0
+          },
+          "estimated_annual_savings_rub": {
+            "type": "number",
+            "title": "Estimated Annual Savings Rub",
+            "default": 0.0
+          },
+          "meters": {
+            "items": {
+              "$ref": "#/components/schemas/MeterRead"
+            },
+            "type": "array",
+            "title": "Meters"
+          },
+          "equipment": {
+            "items": {
+              "$ref": "#/components/schemas/EquipmentRead"
+            },
+            "type": "array",
+            "title": "Equipment"
+          },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/ReadingRead"
+            },
+            "type": "array",
+            "title": "Readings"
+          },
+          "maintenance_tickets": {
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceTicketRead"
+            },
+            "type": "array",
+            "title": "Maintenance Tickets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "postal_code",
+          "name",
+          "region",
+          "city",
+          "address",
+          "area_sqm",
+          "building_type",
+          "heating_type",
+          "staff_count",
+          "daily_traffic",
+          "id"
+        ],
+        "title": "OfficeDetail",
+        "description": "Detailed postal office passport including meters, equipment, readings, and work log."
+      },
+      "OfficeListResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "anomalous_offices_count": {
+            "type": "integer",
+            "title": "Anomalous Offices Count"
+          },
+          "total_latest_month_cost_rub": {
+            "type": "number",
+            "title": "Total Latest Month Cost Rub"
+          },
+          "total_estimated_daily_loss_rub": {
+            "type": "number",
+            "title": "Total Estimated Daily Loss Rub"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OfficeSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "anomalous_offices_count",
+          "total_latest_month_cost_rub",
+          "total_estimated_daily_loss_rub",
+          "items"
+        ],
+        "title": "OfficeListResponse",
+        "description": "Paginated/summary response for GET /api/v1/offices."
+      },
+      "OfficeSummary": {
+        "properties": {
+          "postal_code": {
+            "type": "string",
+            "title": "Postal Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "region": {
+            "type": "string",
+            "title": "Region"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "area_sqm": {
+            "type": "number",
+            "title": "Area Sqm"
+          },
+          "building_type": {
+            "$ref": "#/components/schemas/BuildingType"
+          },
+          "heating_type": {
+            "$ref": "#/components/schemas/HeatingType"
+          },
+          "staff_count": {
+            "type": "integer",
+            "title": "Staff Count"
+          },
+          "daily_traffic": {
+            "type": "integer",
+            "title": "Daily Traffic"
+          },
+          "floors": {
+            "type": "integer",
+            "title": "Floors",
+            "default": 1
+          },
+          "year_built": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year Built"
+          },
+          "working_hours": {
+            "type": "string",
+            "title": "Working Hours",
+            "default": "Пн-Пт 08:00-20:00, Сб 09:00-18:00"
+          },
+          "responsible_person": {
+            "type": "string",
+            "title": "Responsible Person",
+            "default": "Начальник ОПС"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "custom_fields": {
+            "type": "object",
+            "title": "Custom Fields"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "meters_count": {
+            "type": "integer",
+            "title": "Meters Count",
+            "default": 0
+          },
+          "latest_reading_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Reading Date"
+          },
+          "latest_month_cost_rub": {
+            "type": "number",
+            "title": "Latest Month Cost Rub",
+            "default": 0.0
+          },
+          "total_12m_cost_rub": {
+            "type": "number",
+            "title": "Total 12M Cost Rub",
+            "default": 0.0
+          },
+          "cost_per_sqm_rub": {
+            "type": "number",
+            "title": "Cost Per Sqm Rub",
+            "default": 0.0
+          },
+          "cost_per_visitor_rub": {
+            "type": "number",
+            "title": "Cost Per Visitor Rub",
+            "default": 0.0
+          },
+          "latest_consumption_by_resource": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ResourceType"
+            },
+            "type": "object",
+            "title": "Latest Consumption By Resource"
+          },
+          "has_anomaly": {
+            "type": "boolean",
+            "title": "Has Anomaly",
+            "default": false
+          },
+          "max_anomaly_severity": {
+            "$ref": "#/components/schemas/AnomalySeverity",
+            "default": "normal"
+          },
+          "anomaly_count": {
+            "type": "integer",
+            "title": "Anomaly Count",
+            "default": 0
+          },
+          "anomaly_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Anomaly Reasons"
+          },
+          "open_tickets_count": {
+            "type": "integer",
+            "title": "Open Tickets Count",
+            "default": 0
+          },
+          "estimated_daily_loss_rub": {
+            "type": "number",
+            "title": "Estimated Daily Loss Rub",
+            "default": 0.0
+          },
+          "estimated_annual_savings_rub": {
+            "type": "number",
+            "title": "Estimated Annual Savings Rub",
+            "default": 0.0
+          }
+        },
+        "type": "object",
+        "required": [
+          "postal_code",
+          "name",
+          "region",
+          "city",
+          "address",
+          "area_sqm",
+          "building_type",
+          "heating_type",
+          "staff_count",
+          "daily_traffic",
+          "id"
+        ],
+        "title": "OfficeSummary",
+        "description": "Office overview enriched with aggregated consumption and anomaly flags."
+      },
+      "OfficeUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "area_sqm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Sqm"
+          },
+          "building_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuildingType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "heating_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeatingType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "staff_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Count"
+          },
+          "daily_traffic": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Traffic"
+          },
+          "floors": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Floors"
+          },
+          "working_hours": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Working Hours"
+          },
+          "responsible_person": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsible Person"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "custom_fields": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
+          }
+        },
+        "type": "object",
+        "title": "OfficeUpdate",
+        "description": "Partial update payload for an office card including validated custom_fields."
+      },
+      "ReadingConfirmRequest": {
+        "properties": {
+          "meter_id": {
+            "type": "integer",
+            "title": "Meter Id"
+          },
+          "reading_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Reading Date"
+          },
+          "value": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Value"
+          },
+          "outside_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outside Temp C"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReadingSource",
+            "default": "ocr_photo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meter_id",
+          "reading_date",
+          "value"
+        ],
+        "title": "ReadingConfirmRequest",
+        "description": "Confirmation payload to persist a meter reading and trigger anomaly detection."
+      },
+      "ReadingConfirmResponse": {
+        "properties": {
+          "reading": {
+            "$ref": "#/components/schemas/ReadingRead"
+          },
+          "anomaly_severity": {
+            "$ref": "#/components/schemas/AnomalySeverity"
+          },
+          "deviation_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deviation Pct"
+          },
+          "anomaly_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anomaly Reason"
+          },
+          "created_ticket": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceTicketRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "reading",
+          "anomaly_severity"
+        ],
+        "title": "ReadingConfirmResponse",
+        "description": "Response after persisting a confirmed reading and evaluating anomalies."
+      },
+      "ReadingRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "meter_id": {
+            "type": "integer",
+            "title": "Meter Id"
+          },
+          "reading_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Reading Date"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "consumption": {
+            "type": "number",
+            "title": "Consumption"
+          },
+          "cost_rub": {
+            "type": "number",
+            "title": "Cost Rub"
+          },
+          "outside_temp_c": {
+            "type": "number",
+            "title": "Outside Temp C"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReadingSource"
+          },
+          "is_anomaly": {
+            "type": "boolean",
+            "title": "Is Anomaly"
+          },
+          "anomaly_severity": {
+            "$ref": "#/components/schemas/AnomalySeverity",
+            "default": "normal"
+          },
+          "deviation_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deviation Pct"
+          },
+          "anomaly_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anomaly Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "meter_id",
+          "reading_date",
+          "value",
+          "consumption",
+          "cost_rub",
+          "outside_temp_c",
+          "source",
+          "is_anomaly"
+        ],
+        "title": "ReadingRead",
+        "description": "Public representation of a monthly meter reading."
+      },
+      "ReadingSource": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "ocr_photo",
+          "excel_import"
+        ],
+        "title": "ReadingSource",
+        "description": "Origin of a meter reading record."
+      },
+      "ReferenceCategory": {
+        "type": "string",
+        "enum": [
+          "office_type",
+          "equipment_type",
+          "resource_type",
+          "work_type"
+        ],
+        "title": "ReferenceCategory",
+        "description": "Configurable reference dictionary categories."
+      },
+      "ReferenceItemCreate": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ReferenceCategory"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_\\-]+$",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "meta_json": {
+            "type": "object",
+            "title": "Meta Json"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "code",
+          "name"
+        ],
+        "title": "ReferenceItemCreate",
+        "description": "Payload to create a reference dictionary item."
+      },
+      "ReferenceItemListResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReferenceItemRead"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "ReferenceItemListResponse",
+        "description": "List wrapper for reference items."
+      },
+      "ReferenceItemRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ReferenceCategory"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "meta_json": {
+            "type": "object",
+            "title": "Meta Json"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "category",
+          "code",
+          "name",
+          "is_active"
+        ],
+        "title": "ReferenceItemRead",
+        "description": "Public representation of a reference dictionary item."
+      },
+      "ReferenceItemUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "meta_json": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meta Json"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "title": "ReferenceItemUpdate",
+        "description": "Payload to update an existing reference dictionary item."
+      },
+      "ResourceConsumptionSummary": {
+        "properties": {
+          "resource_type": {
+            "$ref": "#/components/schemas/ResourceType"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "total_consumption": {
+            "type": "number",
+            "title": "Total Consumption"
+          },
+          "total_cost_rub": {
+            "type": "number",
+            "title": "Total Cost Rub"
+          },
+          "avg_tariff_rub": {
+            "type": "number",
+            "title": "Avg Tariff Rub"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resource_type",
+          "unit",
+          "total_consumption",
+          "total_cost_rub",
+          "avg_tariff_rub"
+        ],
+        "title": "ResourceConsumptionSummary",
+        "description": "Consumption and cost aggregated by resource type."
+      },
+      "ResourceType": {
+        "type": "string",
+        "enum": [
+          "electricity",
+          "cold_water",
+          "hot_water",
+          "heating",
+          "gas"
+        ],
+        "title": "ResourceType",
+        "description": "Metered utility resource type."
+      },
+      "SavingsBreakdownItem": {
+        "properties": {
+          "office_id": {
+            "type": "integer",
+            "title": "Office Id"
+          },
+          "postal_code": {
+            "type": "string",
+            "title": "Postal Code"
+          },
+          "office_name": {
+            "type": "string",
+            "title": "Office Name"
+          },
+          "resource_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResourceType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resource_label": {
+            "type": "string",
+            "title": "Resource Label"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "actual_consumption": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Consumption"
+          },
+          "norm_consumption": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Norm Consumption"
+          },
+          "excess_consumption": {
+            "type": "number",
+            "title": "Excess Consumption"
+          },
+          "tariff_rub": {
+            "type": "number",
+            "title": "Tariff Rub"
+          },
+          "season_months": {
+            "type": "integer",
+            "title": "Season Months"
+          },
+          "annual_savings_rub": {
+            "type": "number",
+            "title": "Annual Savings Rub"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "quick_win",
+              "investment"
+            ],
+            "title": "Category"
+          },
+          "cause": {
+            "type": "string",
+            "title": "Cause"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TicketStatus"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Id"
+          },
+          "ticket_title": {
+            "type": "string",
+            "title": "Ticket Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "office_id",
+          "postal_code",
+          "office_name",
+          "resource_label",
+          "unit",
+          "excess_consumption",
+          "tariff_rub",
+          "season_months",
+          "annual_savings_rub",
+          "category",
+          "cause",
+          "status",
+          "ticket_title"
+        ],
+        "title": "SavingsBreakdownItem",
+        "description": "Transparent ISO 50001 savings calculation row for a single office/measure."
+      },
+      "SavingsBreakdownSummary": {
+        "properties": {
+          "total_annual_savings_rub": {
+            "type": "number",
+            "title": "Total Annual Savings Rub"
+          },
+          "quick_wins_rub": {
+            "type": "number",
+            "title": "Quick Wins Rub"
+          },
+          "investment_rub": {
+            "type": "number",
+            "title": "Investment Rub"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavingsBreakdownItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_annual_savings_rub",
+          "quick_wins_rub",
+          "investment_rub"
+        ],
+        "title": "SavingsBreakdownSummary",
+        "description": "Executive decomposition of potential annual savings into quick wins vs investments."
+      },
+      "TicketPriority": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "title": "TicketPriority",
+        "description": "Maintenance ticket priority level."
+      },
+      "TicketStatus": {
+        "type": "string",
+        "enum": [
+          "pending_approval",
+          "open",
+          "new",
+          "in_progress",
+          "done",
+          "rejected"
+        ],
+        "title": "TicketStatus",
+        "description": "Maintenance ticket lifecycle status."
+      },
+      "TicketType": {
+        "type": "string",
+        "enum": [
+          "planned",
+          "anomaly_auto",
+          "emergency"
+        ],
+        "title": "TicketType",
+        "description": "Maintenance ticket trigger type."
+      },
+      "UserRole": {
+        "type": "string",
+        "enum": [
+          "office_staff",
+          "office_head",
+          "maintenance_service",
+          "regional_manager",
+          "admin"
+        ],
+        "title": "UserRole",
+        "description": "Role-based access control roles for ПочтаЭнерго."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "WorkType": {
+        "type": "string",
+        "enum": [
+          "cleaning",
+          "maintenance",
+          "meter_verification",
+          "repair"
+        ],
+        "title": "WorkType",
+        "description": "Category of operational / maintenance work in the log."
+      }
+    }
+  }
+}

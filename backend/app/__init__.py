@@ -1,0 +1,1 @@
+"""ПочтаЭнерго backend application package."""
