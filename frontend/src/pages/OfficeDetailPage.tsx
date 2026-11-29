@@ -98,6 +98,13 @@ export function OfficeDetailPage({ officeId }: OfficeDetailPageProps) {
     ResourceType | ""
   >("");
   const [readingsOnlyAnomalies, setReadingsOnlyAnomalies] = useState(false);
+  const [hoveredAnomaly, setHoveredAnomaly] = useState<{
+    x: number;
+    y: number;
+    reason: string;
+    deviation: number | null;
+    isCritical: boolean;
+  } | null>(null);
   const [activeBottomTab, setActiveBottomTab] = useState<
     "readings" | "equipment" | "tickets"
   >("readings");
@@ -474,6 +481,68 @@ export function OfficeDetailPage({ officeId }: OfficeDetailPageProps) {
                 </ul>
               </div>
             )}
+
+            {/* Passport Completeness Tracker */}
+            {(() => {
+              const pct = office.completeness_pct ?? 100;
+              const missing = office.missing_criteria ?? [];
+              const barColor =
+                pct >= 85
+                  ? "bg-emerald-500"
+                  : pct >= 70
+                    ? "bg-amber-500"
+                    : "bg-red-500";
+              return (
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-slate-800">
+                        Трекер заполненности паспорта объекта
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                          pct >= 85
+                            ? "bg-emerald-100 text-emerald-800"
+                            : pct >= 70
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-red-100 text-red-800"
+                        }`}
+                      >
+                        {pct}%
+                      </span>
+                    </div>
+                    {office.hdd_index !== null && office.hdd_index !== undefined && (
+                      <span className="rounded-md bg-pochta-light px-2 py-0.5 text-[11px] font-semibold text-pochta-blue">
+                        ГСОП-индекс тепла: {formatNumber(office.hdd_index, 2)} мГкал/(м²·ГСОП)
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className={`h-full rounded-full transition-all ${barColor}`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  {missing.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {missing.map((item) => (
+                        <span
+                          key={item}
+                          className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-900 ring-1 ring-inset ring-amber-200"
+                        >
+                          <AlertTriangle className="h-3 w-3 text-amber-600" />
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-1.5 text-[11px] font-medium text-emerald-700">
+                      Все 7 критериев энергопаспорта (реквизиты, материал стен, камеры, энергоаудит, поверки, оборудование, история 12 мес.) заполнены.
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -1073,10 +1142,47 @@ export function OfficeDetailPage({ officeId }: OfficeDetailPageProps) {
                         </td>
                         <td className="px-5 py-3">
                           {reading.is_anomaly ? (
-                            <div className="space-y-0.5">
+                            <div
+                              tabIndex={0}
+                              onMouseEnter={(e) => {
+                                const rect =
+                                  e.currentTarget.getBoundingClientRect();
+                                const fallbackReason =
+                                  office.anomaly_reasons[0] ??
+                                  "Зафиксировано превышение удельного расхода относительно сезонной и кластерной нормы.";
+                                setHoveredAnomaly({
+                                  x: rect.left,
+                                  y: rect.top,
+                                  reason:
+                                    reading.anomaly_reason || fallbackReason,
+                                  deviation: reading.deviation_pct,
+                                  isCritical:
+                                    reading.anomaly_severity === "critical",
+                                });
+                              }}
+                              onMouseLeave={() => setHoveredAnomaly(null)}
+                              onFocus={(e) => {
+                                const rect =
+                                  e.currentTarget.getBoundingClientRect();
+                                const fallbackReason =
+                                  office.anomaly_reasons[0] ??
+                                  "Зафиксировано превышение удельного расхода относительно сезонной и кластерной нормы.";
+                                setHoveredAnomaly({
+                                  x: rect.left,
+                                  y: rect.top,
+                                  reason:
+                                    reading.anomaly_reason || fallbackReason,
+                                  deviation: reading.deviation_pct,
+                                  isCritical:
+                                    reading.anomaly_severity === "critical",
+                                });
+                              }}
+                              onBlur={() => setHoveredAnomaly(null)}
+                              className="inline-block cursor-help space-y-0.5 rounded-lg p-1 -m-1 transition hover:bg-amber-50/80 focus:outline-none focus:ring-2 focus:ring-pochta-blue/30"
+                            >
                               <SeverityBadge severity={reading.anomaly_severity} />
                               {reading.deviation_pct !== null && (
-                                <p className="text-[11px] font-semibold text-red-700">
+                                <p className="text-[11px] font-semibold text-red-700 underline decoration-red-300 decoration-dashed underline-offset-2">
                                   Отклонение:{" "}
                                   {reading.deviation_pct > 0 ? "+" : ""}
                                   {reading.deviation_pct}%
@@ -1206,6 +1312,43 @@ export function OfficeDetailPage({ officeId }: OfficeDetailPageProps) {
           </div>
         )}
       </section>
+
+      {/* Hover Tooltip with Probable Anomaly Cause */}
+      {hoveredAnomaly && (
+        <div
+          role="tooltip"
+          style={{
+            left: Math.max(16, Math.min(hoveredAnomaly.x - 180, window.innerWidth - 336)),
+            top: Math.max(16, hoveredAnomaly.y - 12),
+            transform: "translateY(-100%)",
+          }}
+          className={`pointer-events-none fixed z-50 w-80 rounded-xl border p-3.5 shadow-xl ${
+            hoveredAnomaly.isCritical
+              ? "border-red-200 bg-white text-slate-800"
+              : "border-amber-200 bg-white text-slate-800"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide ${
+                hoveredAnomaly.isCritical ? "text-red-700" : "text-amber-700"
+              }`}
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Предполагаемая причина аномалии
+            </span>
+            {hoveredAnomaly.deviation !== null && (
+              <span className="rounded-md bg-red-50 px-1.5 py-0.5 text-[11px] font-extrabold text-red-700">
+                {hoveredAnomaly.deviation > 0 ? "+" : ""}
+                {hoveredAnomaly.deviation}%
+              </span>
+            )}
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
+            {hoveredAnomaly.reason}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

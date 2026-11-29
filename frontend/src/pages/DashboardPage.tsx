@@ -20,6 +20,7 @@ import {
   Download,
   Flame,
   Gauge,
+  MapPin,
   RefreshCw,
   Sparkles,
   TrendingDown,
@@ -58,7 +59,7 @@ import {
 } from "../components/StateBlocks";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { Link } from "../router";
+import { Link, useRouter } from "../router";
 import type {
   AnomalyDetectionResponse,
   DashboardSummaryResponse,
@@ -143,7 +144,20 @@ export function DashboardPage() {
   const [dynamicsMetric, setDynamicsMetric] =
     useState<DynamicsMetric>("electricity");
   const [showHeadCompare, setShowHeadCompare] = useState(false);
+  const { searchParams, navigate } = useRouter();
   const [savingsModalOpen, setSavingsModalOpen] = useState(false);
+  const [savingsModalTab, setSavingsModalTab] = useState<"savings" | "pza">(
+    "savings"
+  );
+  const [openRsoDirectly, setOpenRsoDirectly] = useState(false);
+
+  useEffect(() => {
+    if (isOfficeHead && searchParams.get("open_rso") === "1") {
+      setOpenRsoDirectly(true);
+      setSavingsModalOpen(true);
+      navigate("/", { replace: true });
+    }
+  }, [isOfficeHead, searchParams, navigate]);
   const [selectedOfficeIds, setSelectedOfficeIds] = useState<number[]>([]);
   const [compareResource, setCompareResource] = useState<ResourceType | "">("");
   const [compareMonths, setCompareMonths] = useState<number>(1);
@@ -215,9 +229,9 @@ export function DashboardPage() {
       });
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : "Ошибка загрузки дашборда";
+        err instanceof Error ? err.message : "Ошибка загрузки аналитики";
       setError(msg);
-      toast.error("Ошибка загрузки дашборда", msg);
+      toast.error("Ошибка загрузки аналитики", msg);
     } finally {
       setLoading(false);
     }
@@ -379,8 +393,20 @@ export function DashboardPage() {
   const compareChartData = useMemo(() => {
     const items = compareData?.items ?? [];
     const usePhysical = Boolean(compareResource);
+    const scaleFactor =
+      usePhysical &&
+      compareBasis === "per_visitor" &&
+      (compareResource === "heating" || compareResource === "cold_water")
+        ? 1000
+        : 1;
+    const decimals =
+      compareResource === "heating" && compareBasis === "per_sqm"
+        ? 3
+        : compareBasis === "per_visitor" && scaleFactor === 1
+          ? 3
+          : 2;
     return items.map((row) => {
-      const value =
+      const rawValue =
         compareBasis === "per_sqm"
           ? usePhysical
             ? row.consumption_per_sqm
@@ -388,12 +414,11 @@ export function DashboardPage() {
           : usePhysical
             ? row.consumption_per_visitor
             : row.cost_per_visitor_rub;
+      const scaledValue = rawValue * scaleFactor;
       const office = offices.find((o) => o.id === row.office_id);
       return {
         ...row,
-        metricValue: Number(
-          value.toFixed(compareBasis === "per_visitor" ? 3 : 2)
-        ),
+        metricValue: Number(scaledValue.toFixed(decimals)),
         has_anomaly: office?.has_anomaly ?? false,
         isOwn: scopedOfficeId === row.office_id,
       };
@@ -471,9 +496,13 @@ export function DashboardPage() {
   }
 
   const compareUnitLabel = compareResource
-    ? `${RESOURCE_UNITS[compareResource]}/${
-        compareBasis === "per_sqm" ? "м²" : "пос."
-      }`
+    ? compareBasis === "per_visitor" && compareResource === "heating"
+      ? "мГкал/пос."
+      : compareBasis === "per_visitor" && compareResource === "cold_water"
+        ? "л/пос."
+        : `${RESOURCE_UNITS[compareResource]}/${
+            compareBasis === "per_sqm" ? "м²" : "пос."
+          }`
     : `₽/${compareBasis === "per_sqm" ? "м²" : "пос."}`;
 
   const pendingCount =
@@ -1118,6 +1147,98 @@ export function DashboardPage() {
               </article>
             )
           )}
+
+          {/* PZA (Weather-Dependent Automation) Recommendation Card for Office Head */}
+          {isOfficeHead &&
+            (() => {
+              const ownPza = summary?.savings_breakdown?.pza_summary?.items.find(
+                (item) =>
+                  scopedOfficeId ? item.office_id === scopedOfficeId : true
+              );
+              if (!ownPza) return null;
+              return (
+                <article className="card card-hover flex flex-col justify-between border-pochta-blue/25 bg-gradient-to-br from-white via-pochta-lighter/30 to-emerald-50/30 p-5">
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-pochta-light px-2.5 py-1 text-xs font-bold text-pochta-blue">
+                        <Gauge className="h-3.5 w-3.5" />
+                        Погодозависимое оборудование (ПЗА)
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          ownPza.is_fast_payback
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-indigo-100 text-indigo-800"
+                        }`}
+                      >
+                        Окупаемость: {formatNumber(ownPza.payback_months, 1)} мес.
+                      </span>
+                    </div>
+
+                    <h3 className="mt-2.5 text-base font-bold text-slate-900">
+                      Установка контроллера ПЗА на узле ИТП ({ownPza.postal_code})
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Сейчас в отделении отсутствует погодозависимая автоматика отопления
+                    </p>
+
+                    <div className="mt-3.5 rounded-xl border border-pochta-blue/15 bg-white/90 p-3">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-pochta-dark">
+                        Почему это рекомендовано для вашего ОПС
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-700">
+                        Погодозависимый контроллер автоматически регулирует подачу теплоносителя по температуре наружного воздуха, исключая перетоп в переходные месяцы и сокращая затраты на отопление на <strong>16–22%</strong> без участия персонала.
+                      </p>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs">
+                      <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                        <p className="text-[11px] text-slate-500">
+                          Стоимость комплекта (CAPEX)
+                        </p>
+                        <p className="mt-0.5 font-extrabold text-slate-900">
+                          {formatRub(ownPza.capex_rub)}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                        <p className="text-[11px] text-slate-500">
+                          Текущие затраты на тепло / год
+                        </p>
+                        <p className="mt-0.5 font-extrabold text-slate-900">
+                          {formatRub(ownPza.annual_heating_cost_rub)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5">
+                    <div>
+                      <p className="text-[11px] font-medium text-slate-500">
+                        Экономия после установки ПЗА
+                      </p>
+                      <p className="text-base font-extrabold text-emerald-700">
+                        +{formatRub(ownPza.expected_annual_savings_rub)}{" "}
+                        <span className="text-xs font-semibold text-emerald-600">
+                          / год
+                        </span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenRsoDirectly(false);
+                        setSavingsModalTab("pza");
+                        setSavingsModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl bg-pochta-blue px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-pochta-dark"
+                    >
+                      Расчёт ROI ПЗА
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })()}
         </div>
       )}
     </section>
@@ -1158,24 +1279,39 @@ export function DashboardPage() {
       {/* Top Page Title Bar */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-pochta-light px-3 py-1 text-xs font-semibold text-pochta-blue">
-            <Activity className="h-3.5 w-3.5" />
-            {isOfficeHead && ownOffice
-              ? `Моё отделение · ${ownOffice.postal_code} · ${formatNumber(
-                  ownOffice.area_sqm,
-                  0
-                )} м²`
-              : `Сеть ОПС · ${summary?.offices_count ?? 0} отделений · ${formatNumber(
-                  summary?.total_area_sqm ?? 0,
-                  0
-                )} м²`}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-2 rounded-full bg-pochta-light px-3 py-1 text-xs font-semibold text-pochta-blue">
+              <Activity className="h-3.5 w-3.5" />
+              {isOfficeHead && ownOffice
+                ? `Моё отделение · ${ownOffice.postal_code} · ${formatNumber(
+                    ownOffice.area_sqm,
+                    0
+                  )} м²`
+                : `Сеть ОПС · ${summary?.offices_count ?? 0} отделений · ${formatNumber(
+                    summary?.total_area_sqm ?? 0,
+                    0
+                  )} м²`}
+            </div>
+            {!isOfficeHead && summary?.avg_completeness_pct !== undefined && (
+              <Link
+                to="/offices"
+                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-200 hover:bg-emerald-100"
+              >
+                Паспорта: {formatNumber(summary.avg_completeness_pct, 1)}%
+                {(summary.incomplete_offices_count ?? 0) > 0 && (
+                  <span className="text-amber-700">
+                    ({summary.incomplete_offices_count} &lt;85%)
+                  </span>
+                )}
+              </Link>
+            )}
           </div>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
             {isOfficeHead && ownOffice
-              ? `Дашборд ${ownOffice.name}`
+              ? `Аналитика ${ownOffice.name}`
               : isMaintenanceService
-                ? "Оперативный дашборд эксплуатации и ТО"
-                : "Дашборд сети и энергоаналитика"}
+                ? "Оперативная аналитика эксплуатации и ТО"
+                : "Аналитика сети и энергопотребления"}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             {isOfficeHead && ownOffice
@@ -1190,6 +1326,13 @@ export function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {currentUser?.role === "regional_manager" && (
+            <Link to="/map" className="btn-soft">
+              <MapPin className="h-4 w-4" />
+              На карте
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
           {isOfficeHead && (
             <button
               type="button"
@@ -1500,10 +1643,17 @@ export function DashboardPage() {
       {/* Executive / Office-Head Savings Breakdown Modal */}
       <SavingsBreakdownModal
         open={savingsModalOpen}
-        onClose={() => setSavingsModalOpen(false)}
+        onClose={() => {
+          setSavingsModalOpen(false);
+          setOpenRsoDirectly(false);
+          setSavingsModalTab("savings");
+        }}
         breakdown={summary?.savings_breakdown}
         fallbackTotalRub={summary?.potential_annual_savings_rub ?? 0}
         scopedOffice={isOfficeHead ? ownOffice : null}
+        onRefresh={() => void loadMainData()}
+        initialOpenRsoForm={openRsoDirectly}
+        initialTab={savingsModalTab}
       />
     </div>
   );

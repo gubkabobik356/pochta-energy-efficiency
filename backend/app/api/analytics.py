@@ -12,11 +12,13 @@ from app.schemas.analytics import (
     AnomalyDetectionResponse,
     DashboardSummaryResponse,
     OfficeCompareResponse,
+    RegionsMapResponse,
 )
 from app.services.anomaly_detector import (
     compare_offices,
     detect_anomalies,
     get_dashboard_summary,
+    get_regions_map_summary,
 )
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
@@ -98,3 +100,15 @@ async def compare_offices_endpoint(
         resource_type=resource_type,
         months=months,
     )
+
+
+@router.get(
+    "/regions-map",
+    response_model=RegionsMapResponse,
+    summary="Карта регионов РФ: светофор энергоэффективности, ГСОП-индекс и топ-3 лучших/худших ОПС",
+)
+async def regions_map_summary(
+    db: AsyncSession = Depends(get_db),
+) -> RegionsMapResponse:
+    """Return nationwide regional traffic-light map & Top-3 Best/Worst HDD offices."""
+    return await get_regions_map_summary(db=db)

@@ -3,9 +3,16 @@ import type {
   AnomalyDetectionResponse,
   DashboardSummaryResponse,
   OfficeCompareResponse,
+  RegionsMapResponse,
 } from "../types/analytics";
 import type { ResourceType } from "../types/common";
 import { apiGet, apiPost } from "./client";
+
+export async function getRegionsMap(
+  signal?: AbortSignal
+): Promise<RegionsMapResponse> {
+  return apiGet<RegionsMapResponse>("/analytics/regions-map", undefined, signal);
+}
 
 export async function getDashboardSummary(
   officeId?: number | null,

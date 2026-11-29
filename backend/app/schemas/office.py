@@ -55,6 +55,9 @@ class OfficeSummary(OfficeBase):
     open_tickets_count: int = 0
     estimated_daily_loss_rub: float = 0.0
     estimated_annual_savings_rub: float = 0.0
+    completeness_pct: int = 100
+    missing_criteria: list[str] = Field(default_factory=list)
+    hdd_index: float | None = None
 
 
 class OfficeDetail(OfficeSummary):

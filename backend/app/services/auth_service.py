@@ -9,8 +9,13 @@ from app.schemas.auth import DemoUserRead, DemoUsersResponse
 
 ROLE_METADATA: dict[UserRole, tuple[str, list[str]]] = {
     UserRole.OFFICE_STAFF: (
-        "Сотрудник ОПС",
-        ["readings:upload_ocr", "readings:confirm", "office:view_own"],
+        "Оператор ОПС",
+        [
+            "readings:upload_ocr",
+            "readings:confirm",
+            "office:view_own",
+            "tickets:complete_local",
+        ],
     ),
     UserRole.OFFICE_HEAD: (
         "Начальник ОПС",
@@ -20,6 +25,8 @@ ROLE_METADATA: dict[UserRole, tuple[str, list[str]]] = {
             "readings:import_excel",
             "office:edit_own",
             "tickets:create",
+            "tickets:approve_own",
+            "penalties:issue_rso",
             "analytics:view_own",
         ],
     ),
@@ -29,14 +36,14 @@ ROLE_METADATA: dict[UserRole, tuple[str, list[str]]] = {
             "offices:view_all",
             "tickets:manage_all",
             "analytics:detect_anomalies",
-            "reports:export_excel",
         ],
     ),
     UserRole.REGIONAL_MANAGER: (
-        "Руководитель УФПС / Энергоменеджер",
+        "Руководитель сети",
         [
             "offices:view_all",
             "analytics:dashboard",
+            "analytics:regions_map",
             "analytics:compare",
             "analytics:detect_anomalies",
             "reports:export_excel",

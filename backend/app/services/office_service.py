@@ -30,6 +30,71 @@ from app.services.anomaly_detector import DAYS_PER_MONTH
 from app.services.reference_service import NotFoundError, validate_custom_fields
 
 
+def compute_office_completeness(office: Office) -> tuple[int, list[str]]:
+    """Evaluate 7 passport completeness criteria and return (pct, missing_criteria)."""
+    cf = office.custom_fields or {}
+    missing: list[str] = []
+
+    # 1. Base passport details + year built
+    if not (
+        office.address
+        and office.area_sqm > 0
+        and office.year_built is not None
+        and office.working_hours
+    ):
+        missing.append("Базовые реквизиты и год постройки здания")
+
+    # 2. Wall material
+    wall_mat = cf.get("wall_material")
+    if not wall_mat or not str(wall_mat).strip():
+        missing.append("Не указан материал стен здания")
+
+    # 3. Video surveillance cameras
+    if cf.get("has_cameras") is None:
+        missing.append("Не указано наличие камер видеонаблюдения")
+
+    # 4. Energy audit (261-FZ)
+    if cf.get("energy_audit_passed") is not True:
+        missing.append("Не пройден энергоаудит (261-ФЗ)")
+
+    # 5. Utility meters & verification dates
+    if len(office.meters) < 3 or any(
+        m.next_verification_date is None for m in office.meters
+    ):
+        missing.append("Не заполнены приборы учёта или даты поверки")
+
+    # 6. Engineering equipment inventory
+    if len(office.equipment) == 0:
+        missing.append("Нет инженерного оборудования на балансе")
+
+    # 7. 12-month reading history completeness (at least 11 months per meter)
+    if not office.meters or any(len(m.readings) < 11 for m in office.meters):
+        missing.append("Неполная история показаний (менее 11 мес.)")
+
+    total_criteria = 7
+    passed = total_criteria - len(missing)
+    pct = round((passed / total_criteria) * 100)
+    return pct, missing
+
+
+def compute_office_hdd_index(office: Office) -> float | None:
+    """Compute climate-normalized heating intensity for centrally heated offices: mGcal / (m² · monthly HDD)."""
+    if office.area_sqm <= 0 or office.heating_type.value != "central":
+        return None
+    total_gcal = 0.0
+    total_hdd = 0.0
+    for meter in office.meters:
+        if meter.resource_type != ResourceType.HEATING:
+            continue
+        for r in meter.readings:
+            if r.consumption > 0:
+                total_gcal += r.consumption
+                total_hdd += max(2.0, 18.0 - r.outside_temp_c)
+    if total_gcal <= 0 or total_hdd <= 0:
+        return None
+    return round((total_gcal / (office.area_sqm * total_hdd)) * 1000.0, 2)
+
+
 def _build_office_summary(office: Office) -> OfficeSummary:
     """Compute aggregated consumption, unit economics, and anomaly flags for an office."""
     all_readings = [
@@ -96,6 +161,8 @@ def _build_office_summary(office: Office) -> OfficeSummary:
     )
     monthly_visitors = max(1, office.daily_traffic * DAYS_PER_MONTH)
     cost_per_visitor = round(latest_month_cost / monthly_visitors, 4)
+    completeness_pct, missing_criteria = compute_office_completeness(office)
+    hdd_index = compute_office_hdd_index(office)
 
     return OfficeSummary(
         id=office.id,
@@ -132,6 +199,9 @@ def _build_office_summary(office: Office) -> OfficeSummary:
         open_tickets_count=len(open_tickets),
         estimated_daily_loss_rub=round(estimated_daily_loss, 2),
         estimated_annual_savings_rub=round(estimated_annual_savings, 2),
+        completeness_pct=completeness_pct,
+        missing_criteria=missing_criteria,
+        hdd_index=hdd_index,
     )
 
 
@@ -144,6 +214,7 @@ async def list_offices_with_aggregates(
         select(Office)
         .options(
             selectinload(Office.meters).selectinload(Meter.readings),
+            selectinload(Office.equipment),
             selectinload(Office.maintenance_tickets),
         )
         .order_by(Office.postal_code.asc())

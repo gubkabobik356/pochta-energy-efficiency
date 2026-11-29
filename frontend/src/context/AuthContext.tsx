@@ -19,6 +19,7 @@ const STORAGE_KEY = "pochta_energo_demo_role";
 
 export type AppSection =
   | "dashboard"
+  | "map"
   | "offices"
   | "readings"
   | "tickets"
@@ -26,6 +27,7 @@ export type AppSection =
 
 export const SECTION_PATHS: Record<AppSection, string> = {
   dashboard: "/",
+  map: "/map",
   offices: "/offices",
   readings: "/readings",
   tickets: "/tickets",
@@ -36,11 +38,14 @@ export const ROLE_ALLOWED_SECTIONS: Record<UserRole, AppSection[]> = {
   office_staff: ["readings", "offices", "tickets"],
   office_head: ["dashboard", "offices", "readings", "tickets"],
   maintenance_service: ["dashboard", "offices", "tickets"],
-  regional_manager: ["dashboard", "offices", "tickets"],
+  regional_manager: ["dashboard", "map", "offices", "tickets"],
   admin: ["dashboard", "offices", "readings", "tickets", "references"],
 };
 
 export function resolveSectionFromPath(pathname: string): AppSection {
+  if (pathname === "/map" || pathname.startsWith("/map/")) {
+    return "map";
+  }
   if (pathname === "/offices" || pathname.startsWith("/offices/")) {
     return "offices";
   }
@@ -93,6 +98,7 @@ export interface RoleCapabilities {
   canStartTicket: (ticket: TicketActionTarget) => boolean;
   canCompleteTicket: (ticket: TicketActionTarget) => boolean;
   canApproveAnomalyTicket: (officeId: number) => boolean;
+  canIssueRsoPenalty: (officeId: number) => boolean;
   canEditOffice: (officeId: number) => boolean;
 }
 
@@ -128,6 +134,7 @@ function computeCapabilities(user: DemoUserRead | null): RoleCapabilities {
       canStartTicket: () => true,
       canCompleteTicket: () => true,
       canApproveAnomalyTicket: () => true,
+      canIssueRsoPenalty: () => false,
       canEditOffice: () => true,
     };
   }
@@ -158,31 +165,43 @@ function computeCapabilities(user: DemoUserRead | null): RoleCapabilities {
       role === "regional_manager" ||
       role === "admin",
     canCreateTickets:
+      role === "office_staff" ||
       role === "office_head" ||
       role === "maintenance_service" ||
       role === "regional_manager" ||
       role === "admin",
     canSeeNotifications: role === "office_head" || role === "admin",
     canStartTicket: (ticket: TicketActionTarget) => {
-      if (role === "admin") return true;
-      if (ticket.work_type === "cleaning") {
-        return role === "office_head" || role === "office_staff";
+      if (
+        role === "admin" ||
+        role === "maintenance_service" ||
+        role === "office_staff"
+      ) {
+        return true;
       }
-      return role === "maintenance_service";
+      if (ticket.work_type === "cleaning" && role === "office_head") {
+        return isOwnOffice(ticket.office_id);
+      }
+      return false;
     },
     canCompleteTicket: (ticket: TicketActionTarget) => {
-      if (role === "admin") return true;
-      if (ticket.work_type === "cleaning") {
-        return role === "office_head" || role === "office_staff";
+      if (
+        role === "admin" ||
+        role === "maintenance_service" ||
+        role === "office_staff"
+      ) {
+        return true;
       }
-      // Technical tasks (maintenance, meter_verification, repair):
-      // Completed by maintenance_service or confirmed by office_head in own office
-      if (role === "maintenance_service") return true;
       if (role === "office_head") return isOwnOffice(ticket.office_id);
       return false;
     },
     canApproveAnomalyTicket: (officeId: number) => {
       if (role === "admin") return true;
+      if (role === "office_head") return isOwnOffice(officeId);
+      return false;
+    },
+    // Strictly ONLY office_head can issue RSO penalty claims for their own office (NOT regional_manager)
+    canIssueRsoPenalty: (officeId: number) => {
       if (role === "office_head") return isOwnOffice(officeId);
       return false;
     },

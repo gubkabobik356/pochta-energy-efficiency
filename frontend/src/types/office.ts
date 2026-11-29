@@ -64,6 +64,9 @@ export interface OfficeSummary {
   open_tickets_count: number;
   estimated_daily_loss_rub: number;
   estimated_annual_savings_rub: number;
+  completeness_pct?: number;
+  missing_criteria?: string[];
+  hdd_index?: number | null;
 }
 
 export interface OfficeDetail extends OfficeSummary {

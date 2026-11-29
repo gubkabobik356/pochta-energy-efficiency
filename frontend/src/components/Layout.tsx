@@ -7,7 +7,9 @@ import {
   Camera,
   Check,
   ChevronDown,
+  Gavel,
   LayoutDashboard,
+  MapPin,
   Menu,
   ShieldCheck,
   SlidersHorizontal,
@@ -49,9 +51,17 @@ function buildNavItem(section: AppSection, role?: UserRole): NavItemConfig {
       return {
         section,
         path: "/",
-        label: "Дашборд",
+        label: "Аналитика",
         icon: LayoutDashboard,
         match: (p) => p === "/" || p === "",
+      };
+    case "map":
+      return {
+        section,
+        path: "/map",
+        label: "На карте",
+        icon: MapPin,
+        match: (p) => p === "/map" || p.startsWith("/map/"),
       };
     case "offices":
       return {
@@ -137,6 +147,22 @@ export function Layout({ children }: { children: ReactNode }) {
     setMobileMenuOpen(false);
     setNotifMenuOpen(false);
   }, [pathname]);
+
+  const hasHeatingRsoAlert = useMemo(() => {
+    if (currentUser?.role !== "office_head") return false;
+    return pendingApprovals.some((t) => {
+      const txt = `${t.title} ${t.description}`.toLowerCase();
+      return (
+        txt.includes("[heating]") ||
+        txt.includes("итп") ||
+        txt.includes("перетоп") ||
+        txt.includes("отоплен") ||
+        txt.includes("теплов")
+      );
+    });
+  }, [currentUser?.role, pendingApprovals]);
+
+  const totalNotifCount = pendingApprovals.length + (hasHeatingRsoAlert ? 1 : 0);
 
   const navItems = useMemo(
     () =>
@@ -233,16 +259,16 @@ export function Layout({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={() => setNotifMenuOpen((prev) => !prev)}
                   className={`relative inline-flex h-10 w-10 items-center justify-center rounded-xl border transition ${
-                    pendingApprovals.length > 0
+                    totalNotifCount > 0
                       ? "border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100"
                       : "border-slate-200 bg-slate-50/80 text-slate-600 hover:bg-white hover:text-pochta-blue"
                   }`}
-                  aria-label={`Уведомления на согласование (${pendingApprovals.length})`}
+                  aria-label={`Уведомления (${totalNotifCount})`}
                 >
                   <Bell className="h-4 w-4" />
-                  {pendingApprovals.length > 0 && (
+                  {totalNotifCount > 0 && (
                     <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-extrabold text-white ring-2 ring-white">
-                      {pendingApprovals.length}
+                      {totalNotifCount}
                     </span>
                   )}
                 </button>
@@ -252,18 +278,45 @@ export function Layout({ children }: { children: ReactNode }) {
                     <div className="flex items-center justify-between border-b border-slate-100 bg-orange-50/80 px-4 py-3">
                       <div>
                         <p className="text-xs font-bold uppercase tracking-wider text-orange-900">
-                          Согласование заявок по аномалиям
+                          Уведомления и согласования
                         </p>
                         <p className="mt-0.5 text-[11px] text-orange-800">
-                          Требуют подтверждения перед отправкой подрядчику
+                          Аномалии, требующие решения начальника ОПС
                         </p>
                       </div>
                       <span className="rounded-full bg-orange-600 px-2 py-0.5 text-xs font-extrabold text-white">
-                        {pendingApprovals.length}
+                        {totalNotifCount}
                       </span>
                     </div>
 
-                    {pendingApprovals.length === 0 ? (
+                    {hasHeatingRsoAlert && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotifMenuOpen(false);
+                          navigate("/?open_rso=1");
+                        }}
+                        className="flex w-full items-start gap-3 border-b border-rose-200 bg-rose-50/80 px-4 py-3 text-left transition hover:bg-rose-100/70"
+                      >
+                        <Gavel className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                        <div className="min-w-0 flex-1">
+                          <span className="inline-block rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">
+                            Основание для штрафа РСО
+                          </span>
+                          <p className="mt-1 text-xs font-bold text-rose-950">
+                            Отклонение графика отопления в ОПС{" "}
+                            {currentUser?.office_postal_code ?? ""}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-rose-800">
+                            Нажмите, чтобы проверить замеры подачи/обратки и
+                            оформить претензию РСО
+                          </p>
+                        </div>
+                        <ArrowRight className="mt-1 h-3.5 w-3.5 shrink-0 text-rose-500" />
+                      </button>
+                    )}
+
+                    {pendingApprovals.length === 0 && !hasHeatingRsoAlert ? (
                       <div className="px-4 py-6 text-center text-xs text-slate-500">
                         Нет заявок, ожидающих согласования.
                       </div>

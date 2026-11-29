@@ -9,6 +9,7 @@ import { OfficeDetailPage } from "./pages/OfficeDetailPage";
 import { OfficesPage } from "./pages/OfficesPage";
 import { ReadingsPage } from "./pages/ReadingsPage";
 import { ReferencesPage } from "./pages/ReferencesPage";
+import { RussiaMapPage } from "./pages/RussiaMapPage";
 import { TicketsPage } from "./pages/TicketsPage";
 import { matchOfficeDetailId, RouterProvider, useRouter } from "./router";
 
@@ -32,6 +33,9 @@ function AppRoutes() {
 
   if (officeId !== null) {
     return <OfficeDetailPage officeId={officeId} />;
+  }
+  if (pathname === "/map" || pathname.startsWith("/map/")) {
+    return <RussiaMapPage />;
   }
   if (pathname === "/offices" || pathname === "/offices/") {
     return <OfficesPage />;

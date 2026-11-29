@@ -43,10 +43,17 @@ from app.schemas.analytics import (
     MonthlyResourcePoint,
     OfficeCompareMetric,
     OfficeCompareResponse,
+    PzaRoiItem,
+    PzaRoiSummary,
+    RegionMapSummary,
+    RegionOfficeBrief,
+    RegionsMapResponse,
     ResourceConsumptionSummary,
     SavingsBreakdownItem,
     SavingsBreakdownSummary,
 )
+
+PZA_UNIT_CAPEX_RUB = 145000.0
 
 DAYS_PER_MONTH = 30
 WARNING_THRESHOLD_PCT = 15.0
@@ -735,11 +742,81 @@ def _infer_ticket_resource(ticket: MaintenanceTicket) -> ResourceType:
     return ResourceType.ELECTRICITY
 
 
+def _build_pza_roi_summary(offices: list[Office]) -> PzaRoiSummary:
+    """Compute weather-dependent automation (ПЗА) ROI hypothesis for offices without PZA."""
+    installed_count = 0
+    roi_items: list[PzaRoiItem] = []
+
+    for office in offices:
+        cf = office.custom_fields or {}
+        if cf.get("has_pza") is True:
+            installed_count += 1
+            continue
+        if office.heating_type != HeatingType.CENTRAL:
+            continue
+
+        heating_cost_12m = 0.0
+        has_heating_anomaly = False
+        for meter in office.meters:
+            if meter.resource_type == ResourceType.HEATING:
+                for r in meter.readings:
+                    heating_cost_12m += r.cost_rub
+                    if r.is_anomaly:
+                        has_heating_anomaly = True
+
+        if heating_cost_12m <= 0:
+            continue
+
+        # Typical PZA (погодозависимая автоматика ИТП) yields 16% savings, or 22% on overheated offices
+        savings_rate = 0.22 if has_heating_anomaly else 0.16
+        annual_savings = round(heating_cost_12m * savings_rate, 2)
+        if annual_savings <= 0:
+            continue
+
+        payback_months = round((PZA_UNIT_CAPEX_RUB / annual_savings) * 12.0, 1)
+        roi_items.append(
+            PzaRoiItem(
+                office_id=office.id,
+                postal_code=office.postal_code,
+                office_name=office.name,
+                region=office.region,
+                area_sqm=office.area_sqm,
+                annual_heating_cost_rub=round(heating_cost_12m, 2),
+                capex_rub=PZA_UNIT_CAPEX_RUB,
+                expected_annual_savings_rub=annual_savings,
+                payback_months=payback_months,
+                is_fast_payback=payback_months <= 12.0,
+            )
+        )
+
+    roi_items.sort(key=lambda item: (item.payback_months, -item.expected_annual_savings_rub))
+    total_capex = round(len(roi_items) * PZA_UNIT_CAPEX_RUB, 2)
+    total_savings = round(sum(i.expected_annual_savings_rub for i in roi_items), 2)
+    avg_payback = (
+        round((total_capex / total_savings) * 12.0, 1)
+        if total_savings > 0
+        else None
+    )
+    fast_count = sum(1 for i in roi_items if i.is_fast_payback)
+
+    return PzaRoiSummary(
+        eligible_offices_count=len(roi_items),
+        installed_offices_count=installed_count,
+        fast_payback_count=fast_count,
+        unit_capex_rub=PZA_UNIT_CAPEX_RUB,
+        total_capex_rub=total_capex,
+        total_annual_savings_rub=total_savings,
+        avg_payback_months=avg_payback,
+        items=roi_items,
+    )
+
+
 def _build_savings_breakdown(offices: list[Office]) -> SavingsBreakdownSummary:
     """Build transparent ISO 50001 decomposition of potential annual savings."""
     items: list[SavingsBreakdownItem] = []
     quick_wins = 0.0
     investment = 0.0
+    rso_penalties = 0.0
 
     for office in offices:
         meters_by_res = {m.resource_type: m for m in office.meters}
@@ -784,13 +861,24 @@ def _build_savings_breakdown(offices: list[Office]) -> SavingsBreakdownSummary:
                 else None
             )
 
+            text_lower = f"{ticket.title} {ticket.description}".lower()
+            is_rso_penalty = (
+                "[rso_penalty]" in text_lower
+                or "претензия рсо" in text_lower
+                or "штраф рсо" in text_lower
+            )
             is_quick = (
                 ticket.ticket_type in (TicketType.ANOMALY_AUTO, TicketType.EMERGENCY)
                 or ticket.work_type
                 in (WorkType.CLEANING, WorkType.METER_VERIFICATION)
             )
-            category: str = "quick_win" if is_quick else "investment"
-            if is_quick:
+
+            if is_rso_penalty:
+                category_val: str = "rso_penalty"
+                rso_penalties += ticket.estimated_savings_rub
+                cause = "Претензия / штраф РСО за нарушение температурного графика"
+            elif is_quick:
+                category_val = "quick_win"
                 quick_wins += ticket.estimated_savings_rub
                 if ticket.ticket_type != TicketType.PLANNED:
                     cause = (
@@ -801,6 +889,7 @@ def _build_savings_breakdown(offices: list[Office]) -> SavingsBreakdownSummary:
                 else:
                     cause = "Операционная оптимизация / контроль учёта"
             else:
+                category_val = "investment"
                 investment += ticket.estimated_savings_rub
                 if linked_eq is not None:
                     cause = f"Износ оборудования: {linked_eq.name} ({linked_eq.wear_percent}%)"
@@ -821,7 +910,11 @@ def _build_savings_breakdown(offices: list[Office]) -> SavingsBreakdownSummary:
                     tariff_rub=round(tariff, 2),
                     season_months=season_months,
                     annual_savings_rub=round(ticket.estimated_savings_rub, 2),
-                    category="quick_win" if category == "quick_win" else "investment",
+                    category=(
+                        "rso_penalty"
+                        if category_val == "rso_penalty"
+                        else ("quick_win" if category_val == "quick_win" else "investment")
+                    ),
                     cause=cause,
                     status=ticket.status,
                     ticket_id=ticket.id,
@@ -830,11 +923,13 @@ def _build_savings_breakdown(offices: list[Office]) -> SavingsBreakdownSummary:
             )
 
     items.sort(key=lambda x: (-x.annual_savings_rub, x.postal_code))
-    total = round(quick_wins + investment, 2)
+    total = round(quick_wins + investment + rso_penalties, 2)
     return SavingsBreakdownSummary(
         total_annual_savings_rub=total,
         quick_wins_rub=round(quick_wins, 2),
         investment_rub=round(investment, 2),
+        rso_penalties_rub=round(rso_penalties, 2),
+        pza_summary=_build_pza_roi_summary(offices),
         items=items,
     )
 
@@ -1026,6 +1121,16 @@ async def get_dashboard_summary(
         for m_date in sorted_months
     ]
 
+    from app.services.office_service import compute_office_completeness
+
+    completeness_scores = [compute_office_completeness(o)[0] for o in offices]
+    avg_completeness_pct = (
+        round(sum(completeness_scores) / len(completeness_scores), 1)
+        if completeness_scores
+        else 100.0
+    )
+    incomplete_offices_count = sum(1 for score in completeness_scores if score < 85)
+
     savings_breakdown = _build_savings_breakdown(offices)
 
     return DashboardSummaryResponse(
@@ -1042,6 +1147,8 @@ async def get_dashboard_summary(
         avg_cost_per_visitor_rub=avg_cost_per_visitor,
         avg_electricity_per_visitor_kwh=avg_elec_per_visitor,
         potential_annual_savings_rub=potential_annual_savings,
+        avg_completeness_pct=avg_completeness_pct,
+        incomplete_offices_count=incomplete_offices_count,
         consumption_by_resource=consumption_by_resource,
         monthly_dynamics=monthly_dynamics,
         savings_breakdown=savings_breakdown,
@@ -1183,4 +1290,188 @@ async def compare_offices(
         previous_period_start=sorted_prev[0] if sorted_prev else None,
         previous_period_end=sorted_prev[-1] if sorted_prev else None,
         items=metrics,
+    )
+
+
+async def get_regions_map_summary(db: AsyncSession) -> RegionsMapResponse:
+    """Aggregate nationwide regional traffic-light map & Top-3 Best/Worst HDD offices."""
+    from app.services.office_service import (
+        compute_office_completeness,
+        compute_office_hdd_index,
+    )
+
+    offices = await load_all_offices_graph(db)
+
+    # Determine latest complete billing month
+    offices_per_month: dict[date, set[int]] = defaultdict(set)
+    for o in offices:
+        for m in o.meters:
+            for r in m.readings:
+                mk = date(r.reading_date.year, r.reading_date.month, 1)
+                offices_per_month[mk].add(o.id)
+    min_cov = max(1, len(offices) // 2) if offices else 1
+    complete_months = sorted(
+        mk for mk, oids in offices_per_month.items() if len(oids) >= min_cov
+    )
+    latest_month = (
+        complete_months[-1]
+        if complete_months
+        else (max(offices_per_month.keys()) if offices_per_month else None)
+    )
+
+    offices_by_region: dict[str, list[RegionOfficeBrief]] = defaultdict(list)
+    all_briefs: list[RegionOfficeBrief] = []
+
+    for office in offices:
+        latest_cost = 0.0
+        anomaly_count = 0
+        max_sev = AnomalySeverity.NORMAL
+        for meter in office.meters:
+            for r in meter.readings:
+                mk = date(r.reading_date.year, r.reading_date.month, 1)
+                if latest_month is not None and mk == latest_month:
+                    latest_cost += r.cost_rub
+                if r.is_anomaly:
+                    anomaly_count += 1
+                    sev = (
+                        r.anomaly_severity
+                        if r.anomaly_severity != AnomalySeverity.NORMAL
+                        else AnomalySeverity.CRITICAL
+                    )
+                    if sev == AnomalySeverity.CRITICAL:
+                        max_sev = AnomalySeverity.CRITICAL
+                    elif sev == AnomalySeverity.WARNING and max_sev == AnomalySeverity.NORMAL:
+                        max_sev = AnomalySeverity.WARNING
+
+        open_savings = sum(
+            t.estimated_savings_rub
+            for t in office.maintenance_tickets
+            if t.status not in (TicketStatus.DONE, TicketStatus.REJECTED)
+        )
+        comp_pct, _ = compute_office_completeness(office)
+        hdd_idx = compute_office_hdd_index(office)
+
+        office_status: str = (
+            "red"
+            if max_sev == AnomalySeverity.CRITICAL
+            else ("yellow" if max_sev == AnomalySeverity.WARNING else "green")
+        )
+        brief = RegionOfficeBrief(
+            office_id=office.id,
+            postal_code=office.postal_code,
+            name=office.name,
+            region=office.region,
+            city=office.city,
+            area_sqm=office.area_sqm,
+            status=(
+                "red"
+                if office_status == "red"
+                else ("yellow" if office_status == "yellow" else "green")
+            ),
+            completeness_pct=comp_pct,
+            hdd_index=hdd_idx,
+            latest_month_cost_rub=round(latest_cost, 2),
+            potential_annual_savings_rub=round(open_savings, 2),
+            has_pza=bool((office.custom_fields or {}).get("has_pza")),
+            anomaly_count=anomaly_count,
+        )
+        offices_by_region[office.region].append(brief)
+        all_briefs.append(brief)
+
+    severity_rank = {"red": 0, "yellow": 1, "green": 2}
+    region_summaries: list[RegionMapSummary] = []
+
+    for region_name, reg_offices in sorted(offices_by_region.items()):
+        # Sort offices inside region from worst to best
+        reg_offices.sort(
+            key=lambda b: (
+                severity_rank[b.status],
+                -(b.potential_annual_savings_rub),
+                -(b.hdd_index or 0.0),
+                b.postal_code,
+            )
+        )
+        crit = sum(1 for b in reg_offices if b.status == "red")
+        warn = sum(1 for b in reg_offices if b.status == "yellow")
+        norm = sum(1 for b in reg_offices if b.status == "green")
+
+        total_reg = max(1, len(reg_offices))
+        crit_share = crit / total_reg
+        warn_share = warn / total_reg
+        if crit_share > 0.25:
+            reg_status: str = "red"
+        elif crit > 0 or warn_share > 0.25:
+            reg_status = "yellow"
+        else:
+            reg_status = "green"
+        hdd_vals = [b.hdd_index for b in reg_offices if b.hdd_index is not None]
+        avg_hdd = round(sum(hdd_vals) / len(hdd_vals), 2) if hdd_vals else None
+        avg_comp = round(
+            sum(b.completeness_pct for b in reg_offices) / len(reg_offices), 1
+        )
+
+        region_summaries.append(
+            RegionMapSummary(
+                region=region_name,
+                status=(
+                    "red"
+                    if reg_status == "red"
+                    else ("yellow" if reg_status == "yellow" else "green")
+                ),
+                offices_count=len(reg_offices),
+                critical_offices=crit,
+                warning_offices=warn,
+                normal_offices=norm,
+                avg_completeness_pct=avg_comp,
+                avg_hdd_index=avg_hdd,
+                latest_month_cost_rub=round(
+                    sum(b.latest_month_cost_rub for b in reg_offices), 2
+                ),
+                potential_annual_savings_rub=round(
+                    sum(b.potential_annual_savings_rub for b in reg_offices), 2
+                ),
+                offices=reg_offices,
+            )
+        )
+
+    region_summaries.sort(
+        key=lambda r: (
+            severity_rank[r.status],
+            -r.potential_annual_savings_rub,
+            r.region,
+        )
+    )
+
+    with_hdd = [b for b in all_briefs if b.hdd_index is not None]
+    best_candidates = sorted(
+        [b for b in with_hdd if b.status == "green"],
+        key=lambda b: (b.hdd_index or 999.0, -b.completeness_pct, b.postal_code),
+    )
+    top_best = best_candidates[:3]
+    worst_candidates = sorted(
+        with_hdd,
+        key=lambda b: (
+            severity_rank[b.status],
+            -(b.hdd_index or 0.0),
+            -b.potential_annual_savings_rub,
+        ),
+    )
+    top_worst = worst_candidates[:3]
+
+    avg_network_comp = (
+        round(sum(b.completeness_pct for b in all_briefs) / len(all_briefs), 1)
+        if all_briefs
+        else 100.0
+    )
+
+    return RegionsMapResponse(
+        total_regions=len(region_summaries),
+        total_offices=len(all_briefs),
+        green_regions=sum(1 for r in region_summaries if r.status == "green"),
+        yellow_regions=sum(1 for r in region_summaries if r.status == "yellow"),
+        red_regions=sum(1 for r in region_summaries if r.status == "red"),
+        avg_completeness_pct=avg_network_comp,
+        regions=region_summaries,
+        top_best_offices=top_best,
+        top_worst_offices=top_worst,
     )

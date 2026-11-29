@@ -58,17 +58,43 @@ export interface SavingsBreakdownItem {
   tariff_rub: number;
   season_months: number;
   annual_savings_rub: number;
-  category: "quick_win" | "investment";
+  category: "quick_win" | "investment" | "rso_penalty";
   cause: string;
   status: TicketStatus;
   ticket_id: number | null;
   ticket_title: string;
 }
 
+export interface PzaRoiItem {
+  office_id: number;
+  postal_code: string;
+  office_name: string;
+  region: string;
+  area_sqm: number;
+  annual_heating_cost_rub: number;
+  capex_rub: number;
+  expected_annual_savings_rub: number;
+  payback_months: number;
+  is_fast_payback: boolean;
+}
+
+export interface PzaRoiSummary {
+  eligible_offices_count: number;
+  installed_offices_count: number;
+  fast_payback_count: number;
+  unit_capex_rub: number;
+  total_capex_rub: number;
+  total_annual_savings_rub: number;
+  avg_payback_months: number | null;
+  items: PzaRoiItem[];
+}
+
 export interface SavingsBreakdownSummary {
   total_annual_savings_rub: number;
   quick_wins_rub: number;
   investment_rub: number;
+  rso_penalties_rub?: number;
+  pza_summary?: PzaRoiSummary | null;
   items: SavingsBreakdownItem[];
 }
 
@@ -86,11 +112,55 @@ export interface DashboardSummaryResponse {
   avg_cost_per_visitor_rub: number;
   avg_electricity_per_visitor_kwh: number;
   potential_annual_savings_rub: number;
+  avg_completeness_pct?: number;
+  incomplete_offices_count?: number;
   consumption_by_resource: ResourceConsumptionSummary[];
   monthly_dynamics?: MonthlyResourcePoint[];
   savings_breakdown?: SavingsBreakdownSummary | null;
   anomalies_summary: AnomaliesSummary;
   maintenance_summary: MaintenanceSummary;
+}
+
+export interface RegionOfficeBrief {
+  office_id: number;
+  postal_code: string;
+  name: string;
+  region: string;
+  city: string;
+  area_sqm: number;
+  status: "green" | "yellow" | "red";
+  completeness_pct: number;
+  hdd_index: number | null;
+  latest_month_cost_rub: number;
+  potential_annual_savings_rub: number;
+  has_pza: boolean;
+  anomaly_count: number;
+}
+
+export interface RegionMapSummary {
+  region: string;
+  status: "green" | "yellow" | "red";
+  offices_count: number;
+  critical_offices: number;
+  warning_offices: number;
+  normal_offices: number;
+  avg_completeness_pct: number;
+  avg_hdd_index: number | null;
+  latest_month_cost_rub: number;
+  potential_annual_savings_rub: number;
+  offices: RegionOfficeBrief[];
+}
+
+export interface RegionsMapResponse {
+  total_regions: number;
+  total_offices: number;
+  green_regions: number;
+  yellow_regions: number;
+  red_regions: number;
+  avg_completeness_pct: number;
+  regions: RegionMapSummary[];
+  top_best_offices: RegionOfficeBrief[];
+  top_worst_offices: RegionOfficeBrief[];
 }
 
 export interface OfficeCompareMetric {

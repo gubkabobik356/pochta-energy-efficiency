@@ -123,19 +123,49 @@ class SavingsBreakdownItem(BaseModel):
     tariff_rub: float
     season_months: int
     annual_savings_rub: float
-    category: Literal["quick_win", "investment"]
+    category: Literal["quick_win", "investment", "rso_penalty"]
     cause: str
     status: TicketStatus
     ticket_id: int | None = None
     ticket_title: str
 
 
+class PzaRoiItem(BaseModel):
+    """Weather-dependent automation (ПЗА) payback calculation for a single office."""
+
+    office_id: int
+    postal_code: str
+    office_name: str
+    region: str
+    area_sqm: float
+    annual_heating_cost_rub: float
+    capex_rub: float
+    expected_annual_savings_rub: float
+    payback_months: float
+    is_fast_payback: bool
+
+
+class PzaRoiSummary(BaseModel):
+    """Network or office-level ROI summary for installing PZA (weather-dependent automation)."""
+
+    eligible_offices_count: int
+    installed_offices_count: int
+    fast_payback_count: int
+    unit_capex_rub: float
+    total_capex_rub: float
+    total_annual_savings_rub: float
+    avg_payback_months: float | None = None
+    items: list[PzaRoiItem] = Field(default_factory=list)
+
+
 class SavingsBreakdownSummary(BaseModel):
-    """Executive decomposition of potential annual savings into quick wins vs investments."""
+    """Executive decomposition of potential annual savings into quick wins, investments & RSO penalties."""
 
     total_annual_savings_rub: float
     quick_wins_rub: float
     investment_rub: float
+    rso_penalties_rub: float = 0.0
+    pza_summary: PzaRoiSummary | None = None
     items: list[SavingsBreakdownItem] = Field(default_factory=list)
 
 
@@ -155,6 +185,8 @@ class DashboardSummaryResponse(BaseModel):
     avg_cost_per_visitor_rub: float
     avg_electricity_per_visitor_kwh: float
     potential_annual_savings_rub: float
+    avg_completeness_pct: float = 100.0
+    incomplete_offices_count: int = 0
     consumption_by_resource: list[ResourceConsumptionSummary] = Field(
         default_factory=list
     )
@@ -162,6 +194,54 @@ class DashboardSummaryResponse(BaseModel):
     savings_breakdown: SavingsBreakdownSummary | None = None
     anomalies_summary: AnomaliesSummary
     maintenance_summary: MaintenanceSummary
+
+
+class RegionOfficeBrief(BaseModel):
+    """Compact office card shown inside Russia map drill-down and Top-3 rankings."""
+
+    office_id: int
+    postal_code: str
+    name: str
+    region: str
+    city: str
+    area_sqm: float
+    status: Literal["green", "yellow", "red"]
+    completeness_pct: int
+    hdd_index: float | None = None
+    latest_month_cost_rub: float
+    potential_annual_savings_rub: float
+    has_pza: bool = False
+    anomaly_count: int = 0
+
+
+class RegionMapSummary(BaseModel):
+    """Aggregated traffic-light metrics for a single Russian region on /map."""
+
+    region: str
+    status: Literal["green", "yellow", "red"]
+    offices_count: int
+    critical_offices: int
+    warning_offices: int
+    normal_offices: int
+    avg_completeness_pct: float
+    avg_hdd_index: float | None = None
+    latest_month_cost_rub: float
+    potential_annual_savings_rub: float
+    offices: list[RegionOfficeBrief] = Field(default_factory=list)
+
+
+class RegionsMapResponse(BaseModel):
+    """Response for GET /api/v1/analytics/regions-map (exclusive to regional_manager)."""
+
+    total_regions: int
+    total_offices: int
+    green_regions: int
+    yellow_regions: int
+    red_regions: int
+    avg_completeness_pct: float
+    regions: list[RegionMapSummary] = Field(default_factory=list)
+    top_best_offices: list[RegionOfficeBrief] = Field(default_factory=list)
+    top_worst_offices: list[RegionOfficeBrief] = Field(default_factory=list)
 
 
 class OfficeCompareMetric(BaseModel):

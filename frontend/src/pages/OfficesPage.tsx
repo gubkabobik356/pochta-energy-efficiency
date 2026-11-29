@@ -36,6 +36,7 @@ export function OfficesPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
+  const [onlyIncomplete, setOnlyIncomplete] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedRegion, setSelectedRegion] = useState("");
   const [selectedBuildingType, setSelectedBuildingType] = useState<
@@ -81,6 +82,7 @@ export function OfficesPage() {
       if (selectedRegion && office.region !== selectedRegion) return false;
       if (selectedBuildingType && office.building_type !== selectedBuildingType)
         return false;
+      if (onlyIncomplete && (office.completeness_pct ?? 100) >= 85) return false;
       if (query) {
         const haystack = [
           office.postal_code,
@@ -95,13 +97,14 @@ export function OfficesPage() {
       }
       return true;
     });
-  }, [data?.items, searchQuery, selectedRegion, selectedBuildingType]);
+  }, [data?.items, searchQuery, selectedRegion, selectedBuildingType, onlyIncomplete]);
 
   const resetFilters = () => {
     setSearchQuery("");
     setSelectedRegion("");
     setSelectedBuildingType("");
     setOnlyAnomalies(false);
+    setOnlyIncomplete(false);
   };
 
   return (
@@ -239,15 +242,24 @@ export function OfficesPage() {
             </select>
           </div>
 
-          <div className="flex items-center justify-between gap-2 md:col-span-2 md:justify-end">
-            <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-red-200 hover:bg-red-50/40">
+          <div className="flex flex-wrap items-center justify-end gap-2 md:col-span-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-red-200 hover:bg-red-50/40">
               <input
                 type="checkbox"
                 checked={onlyAnomalies}
                 onChange={(e) => setOnlyAnomalies(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-red-600 focus:ring-red-500"
+                className="h-3.5 w-3.5 rounded border-slate-300 text-red-600 focus:ring-red-500"
               />
-              <span>Только с аномалиями</span>
+              <span>Аномалии</span>
+            </label>
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-amber-200 hover:bg-amber-50/40">
+              <input
+                type="checkbox"
+                checked={onlyIncomplete}
+                onChange={(e) => setOnlyIncomplete(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+              />
+              <span>Паспорт &lt;85%</span>
             </label>
           </div>
         </div>
@@ -288,6 +300,7 @@ export function OfficesPage() {
                   ) : (
                     <th className="px-4 py-3.5">Приборы учёта</th>
                   )}
+                  <th className="px-4 py-3.5">Паспорт</th>
                   <th className="px-4 py-3.5">Статус ИСО 50001</th>
                   <th className="px-4 py-3.5 text-center">Заявки ТО</th>
                   <th className="px-5 py-3.5 text-right">Действие</th>
@@ -393,6 +406,41 @@ export function OfficesPage() {
                           </p>
                         </td>
                       )}
+
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        {(() => {
+                          const pct = office.completeness_pct ?? 100;
+                          const barColor =
+                            pct >= 85
+                              ? "bg-emerald-500"
+                              : pct >= 70
+                                ? "bg-amber-500"
+                                : "bg-red-500";
+                          return (
+                            <div className="w-24">
+                              <div className="flex items-center justify-between text-[11px] font-bold">
+                                <span
+                                  className={
+                                    pct >= 85
+                                      ? "text-emerald-700"
+                                      : pct >= 70
+                                        ? "text-amber-700"
+                                        : "text-red-700"
+                                  }
+                                >
+                                  {pct}%
+                                </span>
+                              </div>
+                              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                                <div
+                                  className={`h-full rounded-full ${barColor}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </td>
 
                       <td className="px-4 py-3.5">
                         {office.has_anomaly ? (

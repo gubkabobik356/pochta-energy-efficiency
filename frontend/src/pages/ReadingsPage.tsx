@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
-  Info,
   Keyboard,
   Loader2,
   Lock,
@@ -26,7 +25,6 @@ import {
 import { getOfficeDetail, getOffices } from "../api/offices";
 import {
   confirmReading,
-  downloadExcelReport,
   downloadImportTemplate,
   importExcelReadings,
   uploadOcrReading,
@@ -97,7 +95,6 @@ export function ReadingsPage() {
     null
   );
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
-  const [downloadingExport, setDownloadingExport] = useState(false);
 
   const loadOfficesList = useCallback(async () => {
     setLoadingOffices(true);
@@ -368,28 +365,6 @@ export function ReadingsPage() {
     }
   };
 
-  const handleDownloadExport = async () => {
-    setDownloadingExport(true);
-    try {
-      await downloadExcelReport(excelOfficeScopeId);
-      toast.success(
-        "Отчёт Excel выгружен",
-        excelOfficeScopeId
-          ? `Выгружен отчёт по отделению ОПС ${
-              currentUser?.office_postal_code ?? excelOfficeScopeId
-            }.`
-          : "Файл содержит 3 вкладки: ОПС, показания за 12 мес. и график ТО."
-      );
-    } catch (err) {
-      toast.error(
-        "Ошибка выгрузки отчёта",
-        err instanceof Error ? err.message : "Не удалось скачать отчёт"
-      );
-    } finally {
-      setDownloadingExport(false);
-    }
-  };
-
   if (loadingOffices) {
     return <LoadingSpinner label="Загрузка списка ОПС и приборов учёта..." />;
   }
@@ -418,26 +393,10 @@ export function ReadingsPage() {
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             {showExcelPanel
-              ? "Распознавание показаний по фотографии счётчика, ручной ввод и пакетный обмен данными через Excel/CSV с мгновенным контролем аномалий"
+              ? "Распознавание показаний по фотографии счётчика, ручной ввод и загрузка предыдущих показаний из Excel/CSV с мгновенным контролем аномалий"
               : "Распознавание показаний по фотографии счётчика и ручной ввод с мгновенной проверкой аномалий"}
           </p>
         </div>
-
-        {showExcelPanel && capabilities.canExportReports && (
-          <button
-            type="button"
-            onClick={() => void handleDownloadExport()}
-            disabled={downloadingExport}
-            className="btn-secondary"
-          >
-            <Download className="h-4 w-4 text-pochta-blue" />
-            {downloadingExport
-              ? "Выгрузка..."
-              : excelOfficeScopeId
-                ? `Отчёт Excel по ОПС ${currentUser?.office_postal_code ?? ""}`
-                : "Выгрузить полный отчёт Excel"}
-          </button>
-        )}
       </div>
 
       {/* RBAC Hint when current role isn't primary reading submitter */}
@@ -954,15 +913,15 @@ export function ReadingsPage() {
                 <div>
                   <h2 className="text-base font-bold text-slate-900">
                     {excelOfficeScopeId
-                      ? `Импорт и отчёт Excel — ОПС ${
+                      ? `Загрузка предыдущих показаний — ОПС ${
                           currentUser?.office_postal_code ?? ""
                         }`
-                      : "Массовый импорт и экспорт Excel"}
+                      : "Загрузка предыдущих показаний (Excel / CSV)"}
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
                     {excelOfficeScopeId
-                      ? "Шаблон, пакетный импорт и выгрузка отчёта строго по приборам учёта вашего отделения"
-                      : "Пакетная загрузка показаний по сети ОПС с автоматическим расчётом отклонений и выгрузка сводного отчёта"}
+                      ? "Пакетный перенос архивных и предыдущих показаний приборов учёта вашего отделения"
+                      : "Пакетный перенос предыдущих показаний по сети ОПС с автоматическим расчётом отклонений"}
                   </p>
                 </div>
               </div>
@@ -1092,44 +1051,6 @@ export function ReadingsPage() {
                 )}
               </div>
             )}
-
-            {/* Step 3: Full Analytical Report Export */}
-            <div className="mt-4 rounded-xl border border-pochta-blue/20 bg-gradient-to-br from-pochta-dark to-pochta-blue p-4 text-white">
-              <p className="text-xs font-bold">
-                Полный аналитический отчёт Excel (ИСО 50001)
-              </p>
-              <p className="mt-1 text-xs text-blue-100">
-                3 вкладки: сводка по ОПС и удельным показателям, история
-                показаний и реестр плановых работ / аномальных заявок.
-              </p>
-              <button
-                type="button"
-                onClick={() => void handleDownloadExport()}
-                disabled={downloadingExport}
-                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-bold text-pochta-dark transition hover:bg-blue-50 disabled:opacity-60"
-              >
-                <Download className="h-4 w-4" />
-                {downloadingExport
-                  ? "Подготовка отчёта..."
-                  : excelOfficeScopeId
-                    ? `Выгрузить отчёт по ОПС ${
-                        currentUser?.office_postal_code ?? ""
-                      }`
-                    : "Выгрузить полный отчёт Excel"}
-              </button>
-            </div>
-          </div>
-
-          {/* Info Note */}
-          <div className="card flex items-start gap-3 p-4 text-xs text-slate-600">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-pochta-blue" />
-            <p className="leading-relaxed">
-              При загрузке нечёткого фото (уверенность OCR ниже 60%) или
-              показания меньше предыдущего система автоматически включает{" "}
-              <strong className="text-slate-900">Smart Fallback</strong> —
-              предлагает расчётное значение по среднему потреблению прибора,
-              которое оператор может скорректировать перед сохранением.
-            </p>
           </div>
         </section>
         )}
