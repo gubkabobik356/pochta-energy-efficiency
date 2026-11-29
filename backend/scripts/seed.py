@@ -248,7 +248,13 @@ REFERENCE_ITEMS_DATA: list[tuple[ReferenceCategory, str, str, dict[str, Any]]] =
 ]
 
 CUSTOM_FIELDS_DATA: list[tuple[CustomFieldEntityType, str, str, CustomFieldType, bool]] = [
-    (CustomFieldEntityType.OFFICE, "year_built", "Год постройки здания", CustomFieldType.NUMBER, False),
+    (
+        CustomFieldEntityType.OFFICE,
+        "air_curtains_count",
+        "Количество тепловых завес / кондиционеров, шт.",
+        CustomFieldType.NUMBER,
+        False,
+    ),
     (CustomFieldEntityType.OFFICE, "energy_audit_passed", "Пройден энергоаудит (261-ФЗ)", CustomFieldType.BOOLEAN, False),
     (CustomFieldEntityType.OFFICE, "last_audit_date", "Дата последнего энергоаудита", CustomFieldType.DATE, False),
     (CustomFieldEntityType.OFFICE, "energy_class", "Класс энергоэффективности здания", CustomFieldType.TEXT, False),
@@ -420,6 +426,18 @@ async def _seed_references_and_custom_fields(session: Any) -> tuple[int, int]:
             )
             created_refs += 1
 
+    # Remove legacy static year_built from editable custom field definitions if present
+    legacy_year_built = (
+        await session.scalars(
+            select(CustomFieldDefinition).where(
+                CustomFieldDefinition.entity_type == CustomFieldEntityType.OFFICE,
+                CustomFieldDefinition.field_key == "year_built",
+            )
+        )
+    ).all()
+    for legacy_def in legacy_year_built:
+        await session.delete(legacy_def)
+
     existing_fields = {
         (item.entity_type, item.field_key)
         for item in (await session.scalars(select(CustomFieldDefinition))).all()
@@ -529,8 +547,56 @@ async def _seed_stage2_work_schedules(
             "contractor_name": "ООО «Чистый Дом Юг»",
             "due_date": today - timedelta(days=2),
             "completed_at": datetime.now(timezone.utc) - timedelta(days=2),
+            "completed_by_name": "Смирнова Елена Викторовна",
+            "completed_by_role": "Начальник ОПС",
             "recommendation_text": "Совместить график уборки с рабочим освещением для исключения вечерних переработок ламп.",
             "estimated_savings_rub": 14500.0,
+        },
+        {
+            "postal_code": "344000",
+            "title": "Аномальный ночной расход электроэнергии в ОПС 344000 (+36%)",
+            "description": (
+                "[electricity] Критический перерасход электроэнергии (+36.0% к медиане кластера в текущем месяце). "
+                "Учтён сезонный фактор (отопительный сезон) и тип отопления (центральное отопление): "
+                "сравнение выполнено с медианным расходом аналогичных ОПС в текущем месяце. "
+                "Заявка направлена на согласование начальнику ОПС перед выездом подрядчика."
+            ),
+            "ticket_type": TicketType.ANOMALY_AUTO,
+            "work_type": WorkType.REPAIR,
+            "priority": TicketPriority.HIGH,
+            "status": TicketStatus.PENDING_APPROVAL,
+            "assignee": "На согласовании у начальника ОПС",
+            "contractor_name": "ООО «ЮгЭлектроМонтаж»",
+            "due_date": today + timedelta(days=3),
+            "completed_at": None,
+            "recommendation_text": (
+                "Проверить таймеры тепловых завес входной группы Главпочтамта и ночное освещение зала сортировки. "
+                "Расчётный потенциал экономии: 148 000 ₽/год."
+            ),
+            "estimated_savings_rub": 148000.0,
+        },
+        {
+            "postal_code": "344000",
+            "title": "Перетоп в клиентском зале ОПС 344000 — отклонение графика ИТП (+32%)",
+            "description": (
+                "[heating] Зафиксирован повышенный расход тепловой энергии (+32.0% к медиане кластера в текущем месяце). "
+                "Учтён сезонный фактор (отопительный сезон) и тип отопления (центральное отопление): "
+                "сравнение выполнено с медианным расходом аналогичных ОПС в текущем месяце. "
+                "Заявка направлена на согласование начальнику ОПС перед выездом подрядчика."
+            ),
+            "ticket_type": TicketType.ANOMALY_AUTO,
+            "work_type": WorkType.REPAIR,
+            "priority": TicketPriority.HIGH,
+            "status": TicketStatus.PENDING_APPROVAL,
+            "assignee": "На согласовании у начальника ОПС",
+            "contractor_name": "АО «РостовТеплоНаладка»",
+            "due_date": today + timedelta(days=2),
+            "completed_at": None,
+            "recommendation_text": (
+                "Откалибровать погодный контроллер ИТП Главпочтамта и проверить клапан подмеса обратной линии. "
+                "Расчётный потенциал экономии: 96 400 ₽/год."
+            ),
+            "estimated_savings_rub": 96400.0,
         },
         {
             "postal_code": "344002",
@@ -634,6 +700,8 @@ async def _seed_stage2_work_schedules(
                 scheduled_date=spec["due_date"],
                 due_date=spec["due_date"],
                 completed_at=spec["completed_at"],
+                completed_by_name=spec.get("completed_by_name"),
+                completed_by_role=spec.get("completed_by_role"),
             )
         )
         created += 1
@@ -675,8 +743,9 @@ async def seed_database() -> None:
             office = offices_by_code.get(bp.postal_code)
             audit_date = (today - timedelta(days=180 + idx * 12)).isoformat()
             energy_class = "B" if bp.energy_audit_passed else "C"
+            air_curtains_default = max(1, round(bp.area_sqm / 110.0))
             default_custom_fields = {
-                "year_built": bp.year_built,
+                "air_curtains_count": air_curtains_default,
                 "energy_audit_passed": bp.energy_audit_passed,
                 "last_audit_date": audit_date,
                 "energy_class": energy_class,
@@ -695,6 +764,7 @@ async def seed_database() -> None:
                     staff_count=bp.staff_count,
                     daily_traffic=bp.daily_traffic,
                     floors=bp.floors,
+                    year_built=bp.year_built,
                     working_hours=bp.working_hours,
                     responsible_person=bp.responsible_person,
                     photo_url=f"/images/offices/{bp.postal_code}.jpg",
@@ -708,15 +778,29 @@ async def seed_database() -> None:
                 existing_equipment: list[Equipment] = []
                 existing_tickets: list[MaintenanceTicket] = []
             else:
-                # Enrich existing Stage-1 office idempotently if Stage-2 fields are defaults/empty
+                # Enrich existing office idempotently: static year_built & editable operational custom_fields
+                if office.year_built is None:
+                    office.year_built = bp.year_built
                 if office.responsible_person == "Начальник ОПС":
                     office.responsible_person = bp.responsible_person
                 if office.floors == 1 and bp.floors > 1:
                     office.floors = bp.floors
                 if not office.photo_url:
                     office.photo_url = f"/images/offices/{bp.postal_code}.jpg"
-                if not office.custom_fields:
-                    office.custom_fields = default_custom_fields
+                current_cf = dict(office.custom_fields or {})
+                cf_changed = False
+                if "year_built" in current_cf:
+                    current_cf.pop("year_built", None)
+                    cf_changed = True
+                if "air_curtains_count" not in current_cf:
+                    current_cf["air_curtains_count"] = air_curtains_default
+                    cf_changed = True
+                for k, v in default_custom_fields.items():
+                    if k not in current_cf:
+                        current_cf[k] = v
+                        cf_changed = True
+                if cf_changed or not office.custom_fields:
+                    office.custom_fields = current_cf
                 office.working_hours = bp.working_hours
                 existing_meters_by_res = {m.resource_type: m for m in office.meters}
                 existing_equipment = list(office.equipment)
@@ -777,18 +861,32 @@ async def seed_database() -> None:
                                     (anomaly_spec.multiplier - 1.0) * 100.0, 1
                                 )
 
-                if len(existing_reading_dates) >= 12:
+                existing_reading_months = {
+                    (r.reading_date.year, r.reading_date.month) for r in meter.readings
+                }
+                if len(existing_reading_dates) >= 12 and (
+                    latest_date.year,
+                    latest_date.month,
+                ) in existing_reading_months:
                     continue
 
-                cumulative_value = {
-                    ResourceType.ELECTRICITY: round(rng.uniform(45000, 180000), 2),
-                    ResourceType.COLD_WATER: round(rng.uniform(400, 2600), 2),
-                    ResourceType.HEATING: round(rng.uniform(120, 950), 2),
-                    ResourceType.GAS: round(rng.uniform(1800, 9500), 2),
-                }[resource_type]
+                if meter.readings:
+                    cumulative_value = max(
+                        meter.readings, key=lambda r: r.reading_date
+                    ).value
+                else:
+                    cumulative_value = {
+                        ResourceType.ELECTRICITY: round(rng.uniform(45000, 180000), 2),
+                        ResourceType.COLD_WATER: round(rng.uniform(400, 2600), 2),
+                        ResourceType.HEATING: round(rng.uniform(120, 950), 2),
+                        ResourceType.GAS: round(rng.uniform(1800, 9500), 2),
+                    }[resource_type]
 
                 for r_date in reading_dates:
-                    if r_date in existing_reading_dates:
+                    if (
+                        r_date in existing_reading_dates
+                        or (r_date.year, r_date.month) in existing_reading_months
+                    ):
                         continue
                     temp_base = ROSTOV_MONTHLY_TEMP_C[r_date.month]
                     outside_temp_c = round(temp_base + rng.uniform(-0.8, 0.8), 1)
@@ -855,7 +953,7 @@ async def seed_database() -> None:
                                 estimated_loss_per_day=estimated_loss_per_day,
                                 estimated_savings_rub=estimated_savings_rub,
                                 recommendation_text=anomaly_spec.recommendation_text,
-                                status=TicketStatus.NEW,
+                                status=TicketStatus.OPEN,
                                 assignee=anomaly_spec.assignee,
                                 contractor_name=anomaly_spec.contractor_name,
                                 scheduled_date=today + timedelta(days=2),
@@ -901,6 +999,21 @@ async def seed_database() -> None:
                     )
                 if ticket.ticket_type == TicketType.ANOMALY_AUTO:
                     ticket.work_type = WorkType.REPAIR
+                    if (
+                        bp.postal_code != "344000"
+                        and ticket.status in (TicketStatus.NEW, TicketStatus.PENDING_APPROVAL)
+                    ):
+                        ticket.status = TicketStatus.OPEN
+                        if ticket.assignee and "согласован" in ticket.assignee.lower():
+                            ticket.assignee = "Дежурный инженер службы ОЭЗ"
+                elif (
+                    ticket.work_type == WorkType.CLEANING
+                    and ticket.status == TicketStatus.DONE
+                    and not ticket.completed_by_role
+                ):
+                    ticket.completed_by_name = bp.responsible_person
+                    ticket.completed_by_role = "Начальник ОПС"
+                if ticket.ticket_type == TicketType.ANOMALY_AUTO:
                     matching_spec = next(
                         (
                             spec

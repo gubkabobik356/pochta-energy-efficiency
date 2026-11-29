@@ -9,6 +9,7 @@ from app.models.enums import AnomalySeverity, BuildingType, HeatingType, Resourc
 from app.schemas.equipment import EquipmentRead
 from app.schemas.maintenance_ticket import MaintenanceTicketRead
 from app.schemas.meter import MeterRead
+from app.schemas.reading import ReadingRead
 
 
 class OfficeBase(BaseModel):
@@ -25,6 +26,7 @@ class OfficeBase(BaseModel):
     staff_count: int
     daily_traffic: int
     floors: int = 1
+    year_built: int | None = None
     working_hours: str = "Пн-Пт 08:00-20:00, Сб 09:00-18:00"
     responsible_person: str = "Начальник ОПС"
     photo_url: str | None = None
@@ -56,10 +58,11 @@ class OfficeSummary(OfficeBase):
 
 
 class OfficeDetail(OfficeSummary):
-    """Detailed postal office passport including meters, equipment, and work log."""
+    """Detailed postal office passport including meters, equipment, readings, and work log."""
 
     meters: list[MeterRead] = Field(default_factory=list)
     equipment: list[EquipmentRead] = Field(default_factory=list)
+    readings: list[ReadingRead] = Field(default_factory=list)
     maintenance_tickets: list[MaintenanceTicketRead] = Field(default_factory=list)
 
 

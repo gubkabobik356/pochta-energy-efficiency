@@ -30,6 +30,12 @@ class MaintenanceTicketRead(BaseModel):
     scheduled_date: date | None = None
     due_date: date | None = None
     completed_at: datetime | None = None
+    completed_by_name: str | None = None
+    completed_by_role: str | None = None
+    approved_by_name: str | None = None
+    approved_by_role: str | None = None
+    approved_at: datetime | None = None
+    rejection_reason: str | None = None
 
 
 class MaintenanceTicketCreate(BaseModel):
@@ -64,5 +70,11 @@ class MaintenanceTicketUpdate(BaseModel):
     scheduled_date: date | None = None
     due_date: date | None = None
     completed_at: datetime | None = None
+    completed_by_name: str | None = None
+    completed_by_role: str | None = None
+    approved_by_name: str | None = None
+    approved_by_role: str | None = None
+    approved_at: datetime | None = None
+    rejection_reason: str | None = None
     recommendation_text: str | None = None
     estimated_savings_rub: float | None = Field(default=None, ge=0.0)

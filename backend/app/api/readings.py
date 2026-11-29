@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -80,6 +80,10 @@ async def confirm_reading(
 )
 async def import_excel_readings(
     file: UploadFile = File(..., description="Файл Excel (.xlsx) или CSV"),
+    office_id: int | None = Query(
+        default=None,
+        description="Ограничить импорт строками указанного ОПС",
+    ),
     db: AsyncSession = Depends(get_db),
 ) -> ExcelImportResponse:
     """Import readings from an uploaded .xlsx or .csv file."""
@@ -88,4 +92,5 @@ async def import_excel_readings(
         db=db,
         file_bytes=file_bytes,
         filename=file.filename or "readings.xlsx",
+        office_id=office_id,
     )

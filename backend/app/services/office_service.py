@@ -24,6 +24,7 @@ from app.schemas import (
     OfficeListResponse,
     OfficeSummary,
     OfficeUpdate,
+    ReadingRead,
 )
 from app.services.anomaly_detector import DAYS_PER_MONTH
 from app.services.reference_service import NotFoundError, validate_custom_fields
@@ -39,6 +40,9 @@ def _build_office_summary(office: Office) -> OfficeSummary:
     latest_date: date | None = (
         max((reading.reading_date for _, reading in all_readings), default=None)
     )
+    latest_month_key: tuple[int, int] | None = (
+        (latest_date.year, latest_date.month) if latest_date is not None else None
+    )
 
     total_12m_cost = 0.0
     latest_month_cost = 0.0
@@ -49,7 +53,11 @@ def _build_office_summary(office: Office) -> OfficeSummary:
 
     for meter, reading in all_readings:
         total_12m_cost += reading.cost_rub
-        if latest_date is not None and reading.reading_date == latest_date:
+        if (
+            latest_month_key is not None
+            and (reading.reading_date.year, reading.reading_date.month)
+            == latest_month_key
+        ):
             latest_month_cost += reading.cost_rub
             latest_consumption_by_resource[meter.resource_type] += reading.consumption
         if reading.is_anomaly:
@@ -72,7 +80,7 @@ def _build_office_summary(office: Office) -> OfficeSummary:
     open_tickets: list[MaintenanceTicket] = [
         ticket
         for ticket in office.maintenance_tickets
-        if ticket.status != TicketStatus.DONE
+        if ticket.status not in (TicketStatus.DONE, TicketStatus.REJECTED)
     ]
     estimated_daily_loss = sum(
         ticket.estimated_loss_per_day for ticket in open_tickets
@@ -102,6 +110,7 @@ def _build_office_summary(office: Office) -> OfficeSummary:
         staff_count=office.staff_count,
         daily_traffic=office.daily_traffic,
         floors=office.floors,
+        year_built=office.year_built,
         working_hours=office.working_hours,
         responsible_person=office.responsible_person,
         photo_url=office.photo_url,
@@ -182,10 +191,16 @@ async def get_office_detail(db: AsyncSession, office_id: int) -> OfficeDetail:
         raise NotFoundError(f"Отделение ОПС id={office_id} не найдено")
 
     summary = _build_office_summary(office)
+    all_readings = sorted(
+        (r for m in office.meters for r in m.readings),
+        key=lambda r: (r.reading_date, r.id),
+        reverse=True,
+    )
     return OfficeDetail(
         **summary.model_dump(),
         meters=[MeterRead.model_validate(m) for m in office.meters],
         equipment=[EquipmentRead.model_validate(eq) for eq in office.equipment],
+        readings=[ReadingRead.model_validate(r) for r in all_readings],
         maintenance_tickets=[
             MaintenanceTicketRead.model_validate(t)
             for t in sorted(

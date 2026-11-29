@@ -23,6 +23,7 @@ from sqlalchemy.orm import selectinload
 from app.models import (
     AnomalySeverity,
     EquipmentCategory,
+    HeatingType,
     MaintenanceTicket,
     Meter,
     Office,
@@ -39,14 +40,25 @@ from app.schemas.analytics import (
     AnomalyDetectionResponse,
     DashboardSummaryResponse,
     MaintenanceSummary,
+    MonthlyResourcePoint,
     OfficeCompareMetric,
     OfficeCompareResponse,
     ResourceConsumptionSummary,
+    SavingsBreakdownItem,
+    SavingsBreakdownSummary,
 )
 
 DAYS_PER_MONTH = 30
 WARNING_THRESHOLD_PCT = 15.0
 CRITICAL_THRESHOLD_PCT = 30.0
+HEATING_SEASON_MONTHS = {10, 11, 12, 1, 2, 3, 4}
+TRANSITION_HEATING_MONTHS = {10, 11, 3, 4}
+
+HEATING_TYPE_LABELS_RU: dict[HeatingType, str] = {
+    HeatingType.CENTRAL: "центральное отопление",
+    HeatingType.ELECTRIC: "электроотопление",
+    HeatingType.GAS: "газовое отопление",
+}
 
 RESOURCE_LABELS_RU: dict[ResourceType, str] = {
     ResourceType.ELECTRICITY: "электроэнергии",
@@ -104,12 +116,20 @@ def _hdd(outside_temp_c: float) -> float:
     return max(2.0, 18.0 - outside_temp_c)
 
 
+def _electric_heating_coeff(outside_temp_c: float, month_num: int) -> float:
+    """Seasonal multiplier for offices using electric heating during heating season."""
+    if month_num not in HEATING_SEASON_MONTHS:
+        return 1.0
+    return 1.0 + 0.04 * max(0.0, 18.0 - outside_temp_c)
+
+
 def _compute_history_baseline_per_sqm(
     target: Reading,
     meter: Meter,
+    office: Office,
     area_sqm: float,
 ) -> float | None:
-    """Compute seasonal historical baseline per 1 m² for the same meter."""
+    """Compute seasonal historical baseline per 1 m² respecting heating season & heating_type."""
     if area_sqm <= 0:
         return None
 
@@ -123,20 +143,46 @@ def _compute_history_baseline_per_sqm(
     if not prior_readings:
         return None
 
-    target_season = _season_bucket(target.reading_date.month)
+    target_month = target.reading_date.month
+    target_season = _season_bucket(target_month)
+    same_calendar_month = [
+        r for r in prior_readings if r.reading_date.month == target_month
+    ]
 
-    # Temperature-normalized HDD baseline for heating/gas in heating season
-    if meter.resource_type in (ResourceType.HEATING, ResourceType.GAS) and target.reading_date.month in (
-        10,
-        11,
-        12,
-        1,
-        2,
-        3,
-        4,
+    # 1. Heating in transition months (Oct, Nov, Mar, Apr):
+    # Strictly prohibit direct comparison against previous month (e.g. Sept -> Oct startup).
+    # Use ONLY same calendar month from previous years (HDD-normalized); otherwise defer to peer cluster.
+    if (
+        meter.resource_type == ResourceType.HEATING
+        and target_month in TRANSITION_HEATING_MONTHS
     ):
+        if same_calendar_month:
+            per_sqm_per_hdd = [
+                (r.consumption / area_sqm) / _hdd(r.outside_temp_c)
+                for r in same_calendar_month
+            ]
+            return median(per_sqm_per_hdd) * _hdd(target.outside_temp_c)
+        return None
+
+    # 2. Heating or Gas-heated office in heating season (Oct..Apr): HDD-normalized baseline
+    if (
+        meter.resource_type == ResourceType.HEATING
+        or (
+            meter.resource_type == ResourceType.GAS
+            and office.heating_type == HeatingType.GAS
+        )
+    ) and target_month in HEATING_SEASON_MONTHS:
+        if meter.resource_type == ResourceType.GAS and target_month in TRANSITION_HEATING_MONTHS:
+            if same_calendar_month:
+                per_sqm_per_hdd = [
+                    (r.consumption / area_sqm) / _hdd(r.outside_temp_c)
+                    for r in same_calendar_month
+                ]
+                return median(per_sqm_per_hdd) * _hdd(target.outside_temp_c)
+            return None
+
         heating_prior = [
-            r for r in prior_readings if r.reading_date.month in (10, 11, 12, 1, 2, 3, 4)
+            r for r in prior_readings if r.reading_date.month in HEATING_SEASON_MONTHS
         ]
         if heating_prior:
             per_sqm_per_hdd = [
@@ -144,15 +190,42 @@ def _compute_history_baseline_per_sqm(
                 for r in heating_prior
             ]
             return median(per_sqm_per_hdd) * _hdd(target.outside_temp_c)
+        return None
 
-    # Same seasonal bucket preference
+    # 3. Electric-heated office on electricity in heating season: apply seasonal electric heating coeff
+    if (
+        meter.resource_type == ResourceType.ELECTRICITY
+        and office.heating_type == HeatingType.ELECTRIC
+        and target_month in HEATING_SEASON_MONTHS
+    ):
+        target_coeff = _electric_heating_coeff(target.outside_temp_c, target_month)
+        if same_calendar_month:
+            normalized = [
+                (r.consumption / area_sqm)
+                / _electric_heating_coeff(r.outside_temp_c, r.reading_date.month)
+                for r in same_calendar_month
+            ]
+            return median(normalized) * target_coeff
+        heating_prior = [
+            r for r in prior_readings if r.reading_date.month in HEATING_SEASON_MONTHS
+        ]
+        if heating_prior:
+            normalized = [
+                (r.consumption / area_sqm)
+                / _electric_heating_coeff(r.outside_temp_c, r.reading_date.month)
+                for r in heating_prior
+            ]
+            return median(normalized) * target_coeff
+        base_non_heating = median([r.consumption / area_sqm for r in prior_readings])
+        return base_non_heating * target_coeff
+
+    # 4. Standard seasonal bucket comparison for non-heating resources
     same_season = [
         r for r in prior_readings if _season_bucket(r.reading_date.month) == target_season
     ]
     if len(same_season) >= 2:
         return median([r.consumption / area_sqm for r in same_season])
 
-    # Temperature proximity fallback (±10 °C)
     near_temp = [
         r for r in prior_readings if abs(r.outside_temp_c - target.outside_temp_c) <= 10.0
     ]
@@ -168,11 +241,15 @@ def _compute_cluster_median_per_sqm(
     office: Office,
     all_offices: list[Office],
 ) -> float | None:
-    """Compute median specific consumption (per 1 m²) across similar peer offices."""
+    """Compute median specific consumption (per 1 m²) across similar peer offices.
+
+    Strictly isolates sub-clusters by heating_type for heating, gas-heated gas,
+    and electric-heated electricity; for heating in transition/heating months,
+    matches ONLY peer readings from the exact same calendar month.
+    """
     area_min = office.area_sqm * 0.6
     area_max = office.area_sqm * 1.4
 
-    # Strict peer cluster: same building_type & area within ±40%
     strict_peers = [
         o
         for o in all_offices
@@ -181,8 +258,41 @@ def _compute_cluster_median_per_sqm(
         and area_min <= o.area_sqm <= area_max
     ]
 
-    # For electricity and heating, refine by heating_type when enough peers exist
-    if resource_type in (ResourceType.ELECTRICITY, ResourceType.HEATING):
+    requires_same_heating = (
+        resource_type == ResourceType.HEATING
+        or (
+            resource_type == ResourceType.ELECTRICITY
+            and office.heating_type == HeatingType.ELECTRIC
+        )
+        or (
+            resource_type == ResourceType.GAS
+            and office.heating_type == HeatingType.GAS
+        )
+    )
+
+    if requires_same_heating:
+        same_heating_strict = [
+            o for o in strict_peers if o.heating_type == office.heating_type
+        ]
+        same_heating_same_btype = [
+            o
+            for o in all_offices
+            if o.id != office.id
+            and o.building_type == office.building_type
+            and o.heating_type == office.heating_type
+        ]
+        same_heating_any = [
+            o
+            for o in all_offices
+            if o.id != office.id and o.heating_type == office.heating_type
+        ]
+        if len(same_heating_strict) >= 2:
+            peers = same_heating_strict
+        elif same_heating_same_btype:
+            peers = same_heating_same_btype
+        else:
+            peers = same_heating_any
+    elif resource_type == ResourceType.ELECTRICITY:
         same_heating_strict = [
             o for o in strict_peers if o.heating_type == office.heating_type
         ]
@@ -220,8 +330,10 @@ def _compute_cluster_median_per_sqm(
     if not peers:
         return None
 
-    target_season = _season_bucket(target.reading_date.month)
+    target_month = target.reading_date.month
+    target_season = _season_bucket(target_month)
     exact_date_values: list[float] = []
+    same_month_values: list[float] = []
     same_season_values: list[float] = []
 
     for peer in peers:
@@ -235,11 +347,21 @@ def _compute_cluster_median_per_sqm(
                     continue
                 if r.reading_date == target.reading_date:
                     exact_date_values.append(r.consumption / peer.area_sqm)
+                elif r.reading_date.month == target_month:
+                    same_month_values.append(r.consumption / peer.area_sqm)
                 elif _season_bucket(r.reading_date.month) == target_season:
                     same_season_values.append(r.consumption / peer.area_sqm)
 
     if exact_date_values:
         return median(exact_date_values)
+    if same_month_values:
+        return median(same_month_values)
+    # In transition/heating months for heating/gas, do not mix non-matching months
+    if (
+        resource_type in (ResourceType.HEATING, ResourceType.GAS)
+        and target_month in TRANSITION_HEATING_MONTHS
+    ):
+        return None
     if same_season_values:
         return median(same_season_values)
     return None
@@ -288,7 +410,7 @@ async def evaluate_reading_anomaly(
             None,
         )
 
-    history_base = _compute_history_baseline_per_sqm(reading, meter, area_sqm)
+    history_base = _compute_history_baseline_per_sqm(reading, meter, office, area_sqm)
     cluster_base = _compute_cluster_median_per_sqm(
         reading, meter.resource_type, office, all_offices
     )
@@ -355,14 +477,28 @@ async def evaluate_reading_anomaly(
     if severity in (AnomalySeverity.WARNING, AnomalySeverity.CRITICAL):
         parts: list[str] = []
         if history_dev is not None:
-            parts.append(f"{history_dev:+.1f}% к сезонной истории ОПС")
+            parts.append(f"{history_dev:+.1f}% к аналогичному периоду истории ОПС")
         if cluster_dev is not None:
-            parts.append(f"{cluster_dev:+.1f}% к медиане кластера")
+            parts.append(f"{cluster_dev:+.1f}% к медиане кластера в текущем месяце")
         comparison_note = ", ".join(parts) if parts else f"{deviation_pct:+.1f}%"
-        level_ru = "Критический перерасход" if severity == AnomalySeverity.CRITICAL else "Повышенный расход"
+        level_ru = (
+            "Критический перерасход"
+            if severity == AnomalySeverity.CRITICAL
+            else "Повышенный расход"
+        )
+        heating_label = HEATING_TYPE_LABELS_RU.get(
+            office.heating_type, office.heating_type.value
+        )
+        season_note = (
+            "отопительный сезон"
+            if reading.reading_date.month in HEATING_SEASON_MONTHS
+            else "межотопительный период"
+        )
         reason = (
             f"{level_ru} {resource_label} ({deviation_pct:+.1f}%: {comparison_note}). "
-            f"Удельный расход: {consumption_per_sqm:.2f} {meter.unit}/м²."
+            f"Удельный расход: {consumption_per_sqm:.2f} {meter.unit}/м². "
+            f"Учтён сезонный фактор ({season_note}) и тип отопления ({heating_label}): "
+            f"сравнение выполнено с медианным расходом аналогичных ОПС в текущем месяце."
         )
         recommendation_text = (
             f"{rec_text} Расчётный потенциал экономии: {estimated_annual_savings:,.0f} ₽/год."
@@ -375,13 +511,13 @@ async def evaluate_reading_anomaly(
     reading.anomaly_reason = reason
 
     if severity == AnomalySeverity.CRITICAL and create_tickets:
-        # Check if an open auto-anomaly ticket already exists for this office & resource
+        # Check if an active/pending auto-anomaly ticket already exists for this office & resource
         resource_marker = f"[{meter.resource_type.value}]"
         existing_open = [
             t
             for t in office.maintenance_tickets
             if t.ticket_type == TicketType.ANOMALY_AUTO
-            and t.status != TicketStatus.DONE
+            and t.status not in (TicketStatus.DONE, TicketStatus.REJECTED)
             and (
                 resource_marker in t.description
                 or resource_label.split()[0] in t.title.lower()
@@ -415,7 +551,8 @@ async def evaluate_reading_anomaly(
                 ),
                 description=(
                     f"{resource_marker} {reason} Фактический расход за {reading.reading_date.isoformat()}: "
-                    f"{reading.consumption:.2f} {meter.unit} ({cost_rub:.2f} ₽)."
+                    f"{reading.consumption:.2f} {meter.unit} ({cost_rub:.2f} ₽). "
+                    f"Заявка направлена на согласование начальнику ОПС перед выездом подрядчика."
                 ),
                 ticket_type=TicketType.ANOMALY_AUTO,
                 work_type=WorkType.REPAIR,
@@ -423,8 +560,8 @@ async def evaluate_reading_anomaly(
                 estimated_loss_per_day=estimated_loss_per_day,
                 estimated_savings_rub=estimated_annual_savings,
                 recommendation_text=recommendation_text,
-                status=TicketStatus.NEW,
-                assignee="Дежурный инженер службы ОЭЗ",
+                status=TicketStatus.PENDING_APPROVAL,
+                assignee="На согласовании у начальника ОПС",
                 contractor_name=default_contractor,
                 scheduled_date=today + timedelta(days=2),
                 due_date=today + timedelta(days=3),
@@ -554,19 +691,186 @@ async def detect_anomalies(
     )
 
 
-async def get_dashboard_summary(db: AsyncSession) -> DashboardSummaryResponse:
-    """Build executive dashboard summary with KPIs, economics, and work log schedule."""
+RESOURCE_NAMES_NOMINATIVE_RU: dict[ResourceType, str] = {
+    ResourceType.ELECTRICITY: "Электроэнергия",
+    ResourceType.HEATING: "Отопление",
+    ResourceType.COLD_WATER: "Холодная вода (ХВС)",
+    ResourceType.HOT_WATER: "Горячая вода (ГВС)",
+    ResourceType.GAS: "Природный газ",
+}
+
+DEFAULT_RESOURCE_TARIFFS: dict[ResourceType, tuple[str, float]] = {
+    ResourceType.ELECTRICITY: ("кВт·ч", 7.85),
+    ResourceType.HEATING: ("Гкал", 2890.0),
+    ResourceType.COLD_WATER: ("м³", 58.40),
+    ResourceType.HOT_WATER: ("м³", 210.0),
+    ResourceType.GAS: ("м³", 8.45),
+}
+
+
+def _infer_ticket_resource(ticket: MaintenanceTicket) -> ResourceType:
+    """Infer primary utility resource impacted by a maintenance/anomaly ticket."""
+    text = f"{ticket.title} {ticket.description} {ticket.recommendation_text or ''}".lower()
+    # Explicit resource tags take top priority
+    if "[electricity]" in text:
+        return ResourceType.ELECTRICITY
+    if "[heating]" in text:
+        return ResourceType.HEATING
+    if "[cold_water]" in text:
+        return ResourceType.COLD_WATER
+    if "[hot_water]" in text:
+        return ResourceType.HOT_WATER
+    if "[gas]" in text:
+        return ResourceType.GAS
+    # Fallback to title/description keywords
+    title_desc = f"{ticket.title} {ticket.description}".lower()
+    if "итп" in title_desc or "перетоп" in title_desc or "отоплен" in title_desc or "теплов" in title_desc:
+        return ResourceType.HEATING
+    if "хвс" in title_desc or "водосчётчик" in title_desc or "утечка" in title_desc:
+        return ResourceType.COLD_WATER
+    if "газ" in title_desc:
+        return ResourceType.GAS
+    if "гвс" in title_desc:
+        return ResourceType.HOT_WATER
+    return ResourceType.ELECTRICITY
+
+
+def _build_savings_breakdown(offices: list[Office]) -> SavingsBreakdownSummary:
+    """Build transparent ISO 50001 decomposition of potential annual savings."""
+    items: list[SavingsBreakdownItem] = []
+    quick_wins = 0.0
+    investment = 0.0
+
+    for office in offices:
+        meters_by_res = {m.resource_type: m for m in office.meters}
+        equipment_by_id = {eq.id: eq for eq in office.equipment}
+        for ticket in office.maintenance_tickets:
+            if (
+                ticket.status in (TicketStatus.DONE, TicketStatus.REJECTED)
+                or ticket.estimated_savings_rub <= 0
+            ):
+                continue
+
+            res_type = _infer_ticket_resource(ticket)
+            meter = meters_by_res.get(res_type)
+            default_unit, default_tariff = DEFAULT_RESOURCE_TARIFFS[res_type]
+            unit = meter.unit if meter else default_unit
+            tariff = meter.tariff_rub if meter and meter.tariff_rub > 0 else default_tariff
+            season_months = (
+                6 if res_type in (ResourceType.HEATING, ResourceType.GAS) else 12
+            )
+            excess_consumption = round(
+                ticket.estimated_savings_rub / max(0.01, tariff * season_months),
+                2,
+            )
+
+            latest_meter_reading = (
+                max(meter.readings, key=lambda r: r.reading_date)
+                if meter and meter.readings
+                else None
+            )
+            if latest_meter_reading is not None and latest_meter_reading.consumption > 0:
+                actual_consumption = round(latest_meter_reading.consumption, 2)
+                norm_consumption = round(
+                    max(0.0, actual_consumption - excess_consumption), 2
+                )
+            else:
+                actual_consumption = None
+                norm_consumption = None
+
+            linked_eq = (
+                equipment_by_id.get(ticket.equipment_id)
+                if ticket.equipment_id is not None
+                else None
+            )
+
+            is_quick = (
+                ticket.ticket_type in (TicketType.ANOMALY_AUTO, TicketType.EMERGENCY)
+                or ticket.work_type
+                in (WorkType.CLEANING, WorkType.METER_VERIFICATION)
+            )
+            category: str = "quick_win" if is_quick else "investment"
+            if is_quick:
+                quick_wins += ticket.estimated_savings_rub
+                if ticket.ticket_type != TicketType.PLANNED:
+                    cause = (
+                        f"Аномалия по счётчику ({meter.serial_number})"
+                        if meter
+                        else "Аномальный перерасход / аварийное отклонение"
+                    )
+                else:
+                    cause = "Операционная оптимизация / контроль учёта"
+            else:
+                investment += ticket.estimated_savings_rub
+                if linked_eq is not None:
+                    cause = f"Износ оборудования: {linked_eq.name} ({linked_eq.wear_percent}%)"
+                else:
+                    cause = "Высокий износ оборудования / плановая модернизация"
+
+            items.append(
+                SavingsBreakdownItem(
+                    office_id=office.id,
+                    postal_code=office.postal_code,
+                    office_name=office.name,
+                    resource_type=res_type,
+                    resource_label=RESOURCE_NAMES_NOMINATIVE_RU[res_type],
+                    unit=unit,
+                    actual_consumption=actual_consumption,
+                    norm_consumption=norm_consumption,
+                    excess_consumption=excess_consumption,
+                    tariff_rub=round(tariff, 2),
+                    season_months=season_months,
+                    annual_savings_rub=round(ticket.estimated_savings_rub, 2),
+                    category="quick_win" if category == "quick_win" else "investment",
+                    cause=cause,
+                    status=ticket.status,
+                    ticket_id=ticket.id,
+                    ticket_title=ticket.title,
+                )
+            )
+
+    items.sort(key=lambda x: (-x.annual_savings_rub, x.postal_code))
+    total = round(quick_wins + investment, 2)
+    return SavingsBreakdownSummary(
+        total_annual_savings_rub=total,
+        quick_wins_rub=round(quick_wins, 2),
+        investment_rub=round(investment, 2),
+        items=items,
+    )
+
+
+async def get_dashboard_summary(
+    db: AsyncSession,
+    office_id: int | None = None,
+) -> DashboardSummaryResponse:
+    """Build executive dashboard summary (network-wide or scoped to a single office)."""
     offices = await load_all_offices_graph(db)
+    if office_id is not None:
+        offices = [o for o in offices if o.id == office_id]
     today = date.today()
     upcoming_horizon = today + timedelta(days=14)
 
-    all_reading_dates = [
-        r.reading_date
-        for o in offices
-        for m in o.meters
-        for r in m.readings
-    ]
-    latest_date = max(all_reading_dates) if all_reading_dates else None
+    # Determine the latest complete calendar month with network-wide readings
+    offices_per_month: dict[date, set[int]] = defaultdict(set)
+    max_date_per_month: dict[date, date] = {}
+    for o in offices:
+        for m in o.meters:
+            for r in m.readings:
+                mk = date(r.reading_date.year, r.reading_date.month, 1)
+                offices_per_month[mk].add(o.id)
+                if mk not in max_date_per_month or r.reading_date > max_date_per_month[mk]:
+                    max_date_per_month[mk] = r.reading_date
+
+    min_office_coverage = max(1, len(offices) // 2) if offices else 1
+    complete_months = sorted(
+        mk for mk, oids in offices_per_month.items() if len(oids) >= min_office_coverage
+    )
+    latest_month = (
+        complete_months[-1]
+        if complete_months
+        else (max(offices_per_month.keys()) if offices_per_month else None)
+    )
+    latest_date = max_date_per_month.get(latest_month) if latest_month else None
 
     total_area = sum(o.area_sqm for o in offices)
     total_daily_traffic = sum(o.daily_traffic for o in offices)
@@ -580,6 +884,13 @@ async def get_dashboard_summary(db: AsyncSession) -> DashboardSummaryResponse:
     resource_cost: dict[ResourceType, float] = defaultdict(float)
     resource_units: dict[ResourceType, str] = {}
     resource_tariffs: dict[ResourceType, list[float]] = defaultdict(list)
+
+    monthly_res: dict[date, dict[ResourceType, float]] = defaultdict(
+        lambda: defaultdict(float)
+    )
+    monthly_cost: dict[date, float] = defaultdict(float)
+    monthly_anomalies: dict[date, int] = defaultdict(int)
+    monthly_temps: dict[date, list[float]] = defaultdict(list)
 
     normal_offices = 0
     warning_offices = 0
@@ -601,7 +912,15 @@ async def get_dashboard_summary(db: AsyncSession) -> DashboardSummaryResponse:
                 if meter.resource_type == ResourceType.ELECTRICITY:
                     total_12m_elec += r.consumption
 
-                if latest_date is not None and r.reading_date == latest_date:
+                # Aggregate monthly network-wide dynamics (last 12+ months)
+                month_key = date(r.reading_date.year, r.reading_date.month, 1)
+                monthly_res[month_key][meter.resource_type] += r.consumption
+                monthly_cost[month_key] += r.cost_rub
+                monthly_temps[month_key].append(r.outside_temp_c)
+                if r.is_anomaly:
+                    monthly_anomalies[month_key] += 1
+
+                if latest_month is not None and month_key == latest_month:
                     latest_month_cost += r.cost_rub
                     resource_consumption[meter.resource_type] += r.consumption
                     resource_cost[meter.resource_type] += r.cost_rub
@@ -640,12 +959,13 @@ async def get_dashboard_summary(db: AsyncSession) -> DashboardSummaryResponse:
         sum(
             t.estimated_savings_rub
             for t in all_tickets
-            if t.status != TicketStatus.DONE
+            if t.status not in (TicketStatus.DONE, TicketStatus.REJECTED)
         ),
         2,
     )
 
     by_work_type: dict[WorkType, int] = {wt: 0 for wt in WorkType}
+    pending_approval_count = 0
     open_count = 0
     in_progress_count = 0
     done_count = 0
@@ -656,8 +976,12 @@ async def get_dashboard_summary(db: AsyncSession) -> DashboardSummaryResponse:
         by_work_type[t.work_type] = by_work_type.get(t.work_type, 0) + 1
         if t.status == TicketStatus.DONE:
             done_count += 1
+        elif t.status == TicketStatus.REJECTED:
+            continue
         else:
-            if t.status == TicketStatus.IN_PROGRESS:
+            if t.status == TicketStatus.PENDING_APPROVAL:
+                pending_approval_count += 1
+            elif t.status == TicketStatus.IN_PROGRESS:
                 in_progress_count += 1
             else:
                 open_count += 1
@@ -681,6 +1005,29 @@ async def get_dashboard_summary(db: AsyncSession) -> DashboardSummaryResponse:
         for res_type in sorted(resource_units.keys(), key=lambda x: x.value)
     ]
 
+    sorted_months = sorted(monthly_res.keys())[-12:]
+    monthly_dynamics = [
+        MonthlyResourcePoint(
+            period_date=m_date,
+            electricity=round(monthly_res[m_date].get(ResourceType.ELECTRICITY, 0.0), 2),
+            heating=round(monthly_res[m_date].get(ResourceType.HEATING, 0.0), 2),
+            cold_water=round(monthly_res[m_date].get(ResourceType.COLD_WATER, 0.0), 2),
+            hot_water=round(monthly_res[m_date].get(ResourceType.HOT_WATER, 0.0), 2),
+            gas=round(monthly_res[m_date].get(ResourceType.GAS, 0.0), 2),
+            total_cost_rub=round(monthly_cost[m_date], 2),
+            anomaly_count=monthly_anomalies[m_date],
+            has_anomaly=monthly_anomalies[m_date] > 0,
+            avg_outside_temp_c=(
+                round(sum(monthly_temps[m_date]) / len(monthly_temps[m_date]), 1)
+                if monthly_temps[m_date]
+                else None
+            ),
+        )
+        for m_date in sorted_months
+    ]
+
+    savings_breakdown = _build_savings_breakdown(offices)
+
     return DashboardSummaryResponse(
         latest_period_date=latest_date,
         offices_count=len(offices),
@@ -696,6 +1043,8 @@ async def get_dashboard_summary(db: AsyncSession) -> DashboardSummaryResponse:
         avg_electricity_per_visitor_kwh=avg_elec_per_visitor,
         potential_annual_savings_rub=potential_annual_savings,
         consumption_by_resource=consumption_by_resource,
+        monthly_dynamics=monthly_dynamics,
+        savings_breakdown=savings_breakdown,
         anomalies_summary=AnomaliesSummary(
             normal_offices=normal_offices,
             warning_offices=warning_offices,
@@ -705,6 +1054,7 @@ async def get_dashboard_summary(db: AsyncSession) -> DashboardSummaryResponse:
         maintenance_summary=MaintenanceSummary(
             total_tickets=len(all_tickets),
             by_work_type=by_work_type,
+            pending_approval_count=pending_approval_count,
             open_count=open_count,
             in_progress_count=in_progress_count,
             done_count=done_count,
@@ -730,20 +1080,26 @@ async def compare_offices(
         stmt = stmt.where(Office.id.in_(office_ids))
     offices = list((await db.execute(stmt)).scalars().all())
 
-    all_dates = sorted(
-        {
-            r.reading_date
-            for o in offices
-            for m in o.meters
-            if resource_type is None or m.resource_type == resource_type
-            for r in m.readings
-        }
-    )
+    # Group by calendar month (year, month) and anchor to the latest complete billing month
+    offices_per_month: dict[date, set[int]] = defaultdict(set)
+    for o in offices:
+        for m in o.meters:
+            if resource_type is not None and m.resource_type != resource_type:
+                continue
+            for r in m.readings:
+                mk = date(r.reading_date.year, r.reading_date.month, 1)
+                offices_per_month[mk].add(o.id)
 
-    current_dates = set(all_dates[-months:]) if all_dates else set()
-    previous_dates = (
-        set(all_dates[-(2 * months) : -months])
-        if len(all_dates) > months
+    min_coverage = max(1, len(offices) // 2) if offices else 1
+    complete_months = sorted(
+        mk for mk, oids in offices_per_month.items() if len(oids) >= min_coverage
+    )
+    all_months = complete_months if complete_months else sorted(offices_per_month.keys())
+
+    current_months = set(all_months[-months:]) if all_months else set()
+    previous_months = (
+        set(all_months[-(2 * months) : -months])
+        if len(all_months) > months
         else set()
     )
 
@@ -760,12 +1116,13 @@ async def compare_offices(
             if resource_type is not None and meter.resource_type != resource_type:
                 continue
             for r in meter.readings:
-                if r.reading_date in current_dates:
+                mk = date(r.reading_date.year, r.reading_date.month, 1)
+                if mk in current_months:
                     cur_cost += r.cost_rub
                     cur_cons += r.consumption
                     cons_by_res[meter.resource_type] += r.consumption
                     cost_by_res[meter.resource_type] += r.cost_rub
-                elif r.reading_date in previous_dates:
+                elif mk in previous_months:
                     prev_cost += r.cost_rub
                     prev_cons += r.consumption
 
@@ -779,7 +1136,9 @@ async def compare_offices(
             if prev_cons > 0
             else None
         )
-        period_visitors = max(1, office.daily_traffic * DAYS_PER_MONTH * max(1, len(current_dates)))
+        period_visitors = max(
+            1, office.daily_traffic * DAYS_PER_MONTH * max(1, len(current_months))
+        )
         area = office.area_sqm if office.area_sqm > 0 else 1.0
 
         metrics.append(
@@ -813,8 +1172,8 @@ async def compare_offices(
     for rank, item in enumerate(metrics, start=1):
         item.efficiency_rank = rank
 
-    sorted_cur = sorted(current_dates)
-    sorted_prev = sorted(previous_dates)
+    sorted_cur = sorted(current_months)
+    sorted_prev = sorted(previous_months)
 
     return OfficeCompareResponse(
         months=months,

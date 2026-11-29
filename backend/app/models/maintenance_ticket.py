@@ -92,6 +92,14 @@ class MaintenanceTicket(Base):
     completed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    completed_by_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    completed_by_role: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    approved_by_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    approved_by_role: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     office: Mapped[Office] = relationship(back_populates="maintenance_tickets")
     equipment: Mapped[Equipment | None] = relationship(

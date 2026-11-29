@@ -25,11 +25,19 @@ async def get_tickets(
     office_id: int | None = Query(default=None),
     work_type: WorkType | None = Query(default=None),
     ticket_status: TicketStatus | None = Query(default=None, alias="status"),
+    exclude_pending_approval: bool = Query(
+        default=False,
+        description="Скрыть заявки, ещё не согласованные начальником ОПС",
+    ),
     db: AsyncSession = Depends(get_db),
 ) -> list[MaintenanceTicketRead]:
     """List work log tickets filtered by office, work_type, or status."""
     return await list_tickets(
-        db=db, office_id=office_id, work_type=work_type, status=ticket_status
+        db=db,
+        office_id=office_id,
+        work_type=work_type,
+        status=ticket_status,
+        exclude_pending_approval=exclude_pending_approval,
     )
 
 

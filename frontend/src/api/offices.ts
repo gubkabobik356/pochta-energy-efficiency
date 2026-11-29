@@ -1,23 +1,31 @@
-import type { OfficeListResponse } from "../types/office";
+import type {
+  OfficeDetail,
+  OfficeListResponse,
+  OfficeUpdate,
+} from "../types/office";
+import { apiGet, apiPatch } from "./client";
 
-const RAW_API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
-export const API_BASE_URL = RAW_API_URL.replace(/\/+$/, "");
-
-export async function fetchOffices(
+export async function getOffices(
   onlyAnomalies = false,
   signal?: AbortSignal
 ): Promise<OfficeListResponse> {
-  const query = onlyAnomalies ? "?only_anomalies=true" : "";
-  const url = `${API_BASE_URL}/api/v1/offices${query}`;
+  return apiGet<OfficeListResponse>(
+    "/offices",
+    onlyAnomalies ? { only_anomalies: true } : undefined,
+    signal
+  );
+}
 
-  const response = await fetch(url, {
-    headers: { Accept: "application/json" },
-    signal,
-  });
+export async function getOfficeDetail(
+  officeId: number,
+  signal?: AbortSignal
+): Promise<OfficeDetail> {
+  return apiGet<OfficeDetail>(`/offices/${officeId}`, undefined, signal);
+}
 
-  if (!response.ok) {
-    throw new Error(`Ошибка API (${response.status}): ${response.statusText}`);
-  }
-
-  return (await response.json()) as OfficeListResponse;
+export async function updateOffice(
+  officeId: number,
+  payload: OfficeUpdate
+): Promise<OfficeDetail> {
+  return apiPatch<OfficeDetail>(`/offices/${officeId}`, payload);
 }

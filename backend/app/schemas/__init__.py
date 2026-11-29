@@ -7,9 +7,12 @@ from app.schemas.analytics import (
     AnomalyDetectionResponse,
     DashboardSummaryResponse,
     MaintenanceSummary,
+    MonthlyResourcePoint,
     OfficeCompareMetric,
     OfficeCompareResponse,
     ResourceConsumptionSummary,
+    SavingsBreakdownItem,
+    SavingsBreakdownSummary,
 )
 from app.schemas.auth import DemoUserRead, DemoUsersResponse
 from app.schemas.equipment import EquipmentRead
@@ -65,6 +68,7 @@ __all__ = [
     "MaintenanceTicketRead",
     "MaintenanceTicketUpdate",
     "MeterRead",
+    "MonthlyResourcePoint",
     "OcrUploadResponse",
     "OfficeBase",
     "OfficeCompareMetric",
@@ -81,4 +85,6 @@ __all__ = [
     "ReferenceItemRead",
     "ReferenceItemUpdate",
     "ResourceConsumptionSummary",
+    "SavingsBreakdownItem",
+    "SavingsBreakdownSummary",
 ]

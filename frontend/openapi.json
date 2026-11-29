@@ -306,8 +306,28 @@
           "analytics"
         ],
         "summary": "Сводные KPI дашборда: экономика, удельные показатели и графики ТО",
-        "description": "Return network-wide KPI summary for the dashboard.",
+        "description": "Return network-wide or single-office KPI summary for the dashboard.",
         "operationId": "dashboard_summary_api_v1_analytics_dashboard_summary_get",
+        "parameters": [
+          {
+            "name": "office_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ID отделения ОПС (если указан — KPI строго по этому отделению)",
+              "title": "Office Id"
+            },
+            "description": "ID отделения ОПС (если указан — KPI строго по этому отделению)"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -315,6 +335,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DashboardSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -871,15 +901,35 @@
         "summary": "Пакетный импорт показаний счётчиков из Excel (.xlsx) или CSV",
         "description": "Import readings from an uploaded .xlsx or .csv file.",
         "operationId": "import_excel_readings_api_v1_readings_import_excel_post",
+        "parameters": [
+          {
+            "name": "office_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ограничить импорт строками указанного ОПС",
+              "title": "Office Id"
+            },
+            "description": "Ограничить импорт строками указанного ОПС"
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/Body_import_excel_readings_api_v1_readings_import_excel_post"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -911,14 +961,44 @@
           "reports"
         ],
         "summary": "Выгрузка аналитического отчёта Excel (3 вкладки: ОПС, показания, график ТО)",
-        "description": "Stream the 3-worksheet Excel analytical report.",
+        "description": "Stream the 3-worksheet Excel analytical report (network or single office).",
         "operationId": "download_excel_report_api_v1_reports_export_excel_get",
+        "parameters": [
+          {
+            "name": "office_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ID ОПС для выгрузки отчёта строго по одному отделению",
+              "title": "Office Id"
+            },
+            "description": "ID ОПС для выгрузки отчёта строго по одному отделению"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -933,12 +1013,42 @@
         "summary": "Скачать Excel-шаблон для пакетного импорта показаний",
         "description": "Stream an Excel template with sample rows for bulk readings import.",
         "operationId": "download_import_template_api_v1_reports_import_template_get",
+        "parameters": [
+          {
+            "name": "office_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ID ОПС для генерации шаблона строго по счётчикам одного отделения",
+              "title": "Office Id"
+            },
+            "description": "ID ОПС для генерации шаблона строго по счётчикам одного отделения"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -1001,6 +1111,18 @@
               ],
               "title": "Status"
             }
+          },
+          {
+            "name": "exclude_pending_approval",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Скрыть заявки, ещё не согласованные начальником ОПС",
+              "default": false,
+              "title": "Exclude Pending Approval"
+            },
+            "description": "Скрыть заявки, ещё не согласованные начальником ОПС"
           }
         ],
         "responses": {
@@ -1690,6 +1812,23 @@
             "type": "array",
             "title": "Consumption By Resource"
           },
+          "monthly_dynamics": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyResourcePoint"
+            },
+            "type": "array",
+            "title": "Monthly Dynamics"
+          },
+          "savings_breakdown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavingsBreakdownSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "anomalies_summary": {
             "$ref": "#/components/schemas/AnomaliesSummary"
           },
@@ -2006,6 +2145,11 @@
             "type": "object",
             "title": "By Work Type"
           },
+          "pending_approval_count": {
+            "type": "integer",
+            "title": "Pending Approval Count",
+            "default": 0
+          },
           "open_count": {
             "type": "integer",
             "title": "Open Count"
@@ -2283,6 +2427,73 @@
               }
             ],
             "title": "Completed At"
+          },
+          "completed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed By Name"
+          },
+          "completed_by_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed By Role"
+          },
+          "approved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Name"
+          },
+          "approved_by_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Role"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
           }
         },
         "type": "object",
@@ -2413,6 +2624,73 @@
             ],
             "title": "Completed At"
           },
+          "completed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed By Name"
+          },
+          "completed_by_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed By Role"
+          },
+          "approved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Name"
+          },
+          "approved_by_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Role"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
           "recommendation_text": {
             "anyOf": [
               {
@@ -2497,6 +2775,72 @@
         ],
         "title": "MeterRead",
         "description": "Public representation of a utility meter."
+      },
+      "MonthlyResourcePoint": {
+        "properties": {
+          "period_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Period Date"
+          },
+          "electricity": {
+            "type": "number",
+            "title": "Electricity",
+            "default": 0.0
+          },
+          "heating": {
+            "type": "number",
+            "title": "Heating",
+            "default": 0.0
+          },
+          "cold_water": {
+            "type": "number",
+            "title": "Cold Water",
+            "default": 0.0
+          },
+          "hot_water": {
+            "type": "number",
+            "title": "Hot Water",
+            "default": 0.0
+          },
+          "gas": {
+            "type": "number",
+            "title": "Gas",
+            "default": 0.0
+          },
+          "total_cost_rub": {
+            "type": "number",
+            "title": "Total Cost Rub",
+            "default": 0.0
+          },
+          "anomaly_count": {
+            "type": "integer",
+            "title": "Anomaly Count",
+            "default": 0
+          },
+          "has_anomaly": {
+            "type": "boolean",
+            "title": "Has Anomaly",
+            "default": false
+          },
+          "avg_outside_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Outside Temp C"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period_date"
+        ],
+        "title": "MonthlyResourcePoint",
+        "description": "Monthly network-wide consumption totals by resource with anomaly peak count."
       },
       "OcrUploadResponse": {
         "properties": {
@@ -2829,6 +3173,17 @@
             "title": "Floors",
             "default": 1
           },
+          "year_built": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year Built"
+          },
           "working_hours": {
             "type": "string",
             "title": "Working Hours",
@@ -2955,6 +3310,13 @@
             "type": "array",
             "title": "Equipment"
           },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/ReadingRead"
+            },
+            "type": "array",
+            "title": "Readings"
+          },
           "maintenance_tickets": {
             "items": {
               "$ref": "#/components/schemas/MaintenanceTicketRead"
@@ -2978,7 +3340,7 @@
           "id"
         ],
         "title": "OfficeDetail",
-        "description": "Detailed postal office passport including meters, equipment, and work log."
+        "description": "Detailed postal office passport including meters, equipment, readings, and work log."
       },
       "OfficeListResponse": {
         "properties": {
@@ -3061,6 +3423,17 @@
             "type": "integer",
             "title": "Floors",
             "default": 1
+          },
+          "year_built": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year Built"
           },
           "working_hours": {
             "type": "string",
@@ -3713,6 +4086,157 @@
         "title": "ResourceType",
         "description": "Metered utility resource type."
       },
+      "SavingsBreakdownItem": {
+        "properties": {
+          "office_id": {
+            "type": "integer",
+            "title": "Office Id"
+          },
+          "postal_code": {
+            "type": "string",
+            "title": "Postal Code"
+          },
+          "office_name": {
+            "type": "string",
+            "title": "Office Name"
+          },
+          "resource_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResourceType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resource_label": {
+            "type": "string",
+            "title": "Resource Label"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "actual_consumption": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Consumption"
+          },
+          "norm_consumption": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Norm Consumption"
+          },
+          "excess_consumption": {
+            "type": "number",
+            "title": "Excess Consumption"
+          },
+          "tariff_rub": {
+            "type": "number",
+            "title": "Tariff Rub"
+          },
+          "season_months": {
+            "type": "integer",
+            "title": "Season Months"
+          },
+          "annual_savings_rub": {
+            "type": "number",
+            "title": "Annual Savings Rub"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "quick_win",
+              "investment"
+            ],
+            "title": "Category"
+          },
+          "cause": {
+            "type": "string",
+            "title": "Cause"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TicketStatus"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Id"
+          },
+          "ticket_title": {
+            "type": "string",
+            "title": "Ticket Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "office_id",
+          "postal_code",
+          "office_name",
+          "resource_label",
+          "unit",
+          "excess_consumption",
+          "tariff_rub",
+          "season_months",
+          "annual_savings_rub",
+          "category",
+          "cause",
+          "status",
+          "ticket_title"
+        ],
+        "title": "SavingsBreakdownItem",
+        "description": "Transparent ISO 50001 savings calculation row for a single office/measure."
+      },
+      "SavingsBreakdownSummary": {
+        "properties": {
+          "total_annual_savings_rub": {
+            "type": "number",
+            "title": "Total Annual Savings Rub"
+          },
+          "quick_wins_rub": {
+            "type": "number",
+            "title": "Quick Wins Rub"
+          },
+          "investment_rub": {
+            "type": "number",
+            "title": "Investment Rub"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavingsBreakdownItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_annual_savings_rub",
+          "quick_wins_rub",
+          "investment_rub"
+        ],
+        "title": "SavingsBreakdownSummary",
+        "description": "Executive decomposition of potential annual savings into quick wins vs investments."
+      },
       "TicketPriority": {
         "type": "string",
         "enum": [
@@ -3726,9 +4250,12 @@
       "TicketStatus": {
         "type": "string",
         "enum": [
+          "pending_approval",
+          "open",
           "new",
           "in_progress",
-          "done"
+          "done",
+          "rejected"
         ],
         "title": "TicketStatus",
         "description": "Maintenance ticket lifecycle status."

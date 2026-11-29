@@ -1,10 +1,17 @@
 """Pydantic v2 schemas for energy analytics, anomaly detection, and comparison."""
 
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.models.enums import AnomalySeverity, BuildingType, ResourceType, WorkType
+from app.models.enums import (
+    AnomalySeverity,
+    BuildingType,
+    ResourceType,
+    TicketStatus,
+    WorkType,
+)
 
 
 class AnomalyDetectionRequest(BaseModel):
@@ -78,11 +85,58 @@ class MaintenanceSummary(BaseModel):
 
     total_tickets: int
     by_work_type: dict[WorkType, int] = Field(default_factory=dict)
+    pending_approval_count: int = 0
     open_count: int
     in_progress_count: int
     done_count: int
     overdue_count: int
     upcoming_14d_count: int
+
+
+class MonthlyResourcePoint(BaseModel):
+    """Monthly network-wide consumption totals by resource with anomaly peak count."""
+
+    period_date: date
+    electricity: float = 0.0
+    heating: float = 0.0
+    cold_water: float = 0.0
+    hot_water: float = 0.0
+    gas: float = 0.0
+    total_cost_rub: float = 0.0
+    anomaly_count: int = 0
+    has_anomaly: bool = False
+    avg_outside_temp_c: float | None = None
+
+
+class SavingsBreakdownItem(BaseModel):
+    """Transparent ISO 50001 savings calculation row for a single office/measure."""
+
+    office_id: int
+    postal_code: str
+    office_name: str
+    resource_type: ResourceType | None = None
+    resource_label: str
+    unit: str
+    actual_consumption: float | None = None
+    norm_consumption: float | None = None
+    excess_consumption: float
+    tariff_rub: float
+    season_months: int
+    annual_savings_rub: float
+    category: Literal["quick_win", "investment"]
+    cause: str
+    status: TicketStatus
+    ticket_id: int | None = None
+    ticket_title: str
+
+
+class SavingsBreakdownSummary(BaseModel):
+    """Executive decomposition of potential annual savings into quick wins vs investments."""
+
+    total_annual_savings_rub: float
+    quick_wins_rub: float
+    investment_rub: float
+    items: list[SavingsBreakdownItem] = Field(default_factory=list)
 
 
 class DashboardSummaryResponse(BaseModel):
@@ -104,6 +158,8 @@ class DashboardSummaryResponse(BaseModel):
     consumption_by_resource: list[ResourceConsumptionSummary] = Field(
         default_factory=list
     )
+    monthly_dynamics: list[MonthlyResourcePoint] = Field(default_factory=list)
+    savings_breakdown: SavingsBreakdownSummary | None = None
     anomalies_summary: AnomaliesSummary
     maintenance_summary: MaintenanceSummary
 

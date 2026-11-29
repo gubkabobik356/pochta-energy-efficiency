@@ -59,10 +59,14 @@ async def run_anomaly_detection(
     summary="Сводные KPI дашборда: экономика, удельные показатели и графики ТО",
 )
 async def dashboard_summary(
+    office_id: int | None = Query(
+        default=None,
+        description="ID отделения ОПС (если указан — KPI строго по этому отделению)",
+    ),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardSummaryResponse:
-    """Return network-wide KPI summary for the dashboard."""
-    return await get_dashboard_summary(db=db)
+    """Return network-wide or single-office KPI summary for the dashboard."""
+    return await get_dashboard_summary(db=db, office_id=office_id)
 
 
 @router.get(

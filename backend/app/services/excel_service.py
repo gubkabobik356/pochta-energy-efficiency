@@ -159,9 +159,14 @@ def _build_export_workbook_bytes(
     return buf.getvalue()
 
 
-async def export_excel_report(db: AsyncSession) -> bytes:
-    """Export full 3-sheet Excel report: economics summary, readings log, and work schedule."""
+async def export_excel_report(
+    db: AsyncSession,
+    office_id: int | None = None,
+) -> bytes:
+    """Export 3-sheet Excel report: whole network or scoped to a single office."""
     offices = await load_all_offices_graph(db)
+    if office_id is not None:
+        offices = [o for o in offices if o.id == office_id]
 
     summary_rows: list[list[Any]] = []
     reading_rows: list[list[Any]] = []
@@ -217,7 +222,9 @@ async def export_excel_report(db: AsyncSession) -> bytes:
             )
 
         open_tickets = [
-            t for t in office.maintenance_tickets if t.status != TicketStatus.DONE
+            t
+            for t in office.maintenance_tickets
+            if t.status not in (TicketStatus.DONE, TicketStatus.REJECTED)
         ]
         potential_savings = round(sum(t.estimated_savings_rub for t in open_tickets), 2)
         cost_per_sqm = round(latest_cost / office.area_sqm, 2) if office.area_sqm > 0 else 0.0
@@ -310,13 +317,21 @@ def _build_template_workbook_bytes(sample_rows: list[list[Any]]) -> bytes:
     return buf.getvalue()
 
 
-async def generate_import_template(db: AsyncSession) -> bytes:
+async def generate_import_template(
+    db: AsyncSession,
+    office_id: int | None = None,
+) -> bytes:
     """Generate an Excel template pre-populated with realistic sample rows."""
     offices = await load_all_offices_graph(db)
+    target_offices = (
+        [o for o in offices if o.id == office_id]
+        if office_id is not None
+        else offices[:2]
+    )
     sample_rows: list[list[Any]] = []
     today_str = date.today().isoformat()
 
-    for office in offices[:2]:
+    for office in target_offices:
         for meter in office.meters:
             last_val = (
                 max(meter.readings, key=lambda r: r.reading_date).value
@@ -403,6 +418,7 @@ async def import_readings_from_file(
     db: AsyncSession,
     file_bytes: bytes,
     filename: str,
+    office_id: int | None = None,
 ) -> ExcelImportResponse:
     """Import meter readings from an uploaded .xlsx or .csv file and detect anomalies."""
     try:
@@ -460,6 +476,12 @@ async def import_readings_from_file(
                 continue
 
             office, meter = match
+            if office_id is not None and office.id != office_id:
+                skipped_count += 1
+                errors.append(
+                    f"Строка {row_idx}: импорт ограничен вашим отделением (ОПС {office.postal_code} пропущено)"
+                )
+                continue
             r_date = _parse_date_cell(date_raw)
             if val_raw is None or str(val_raw).strip() == "":
                 raise ValueError("отсутствует значение показания (value)")

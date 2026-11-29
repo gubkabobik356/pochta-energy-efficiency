@@ -5,7 +5,7 @@ ENV NODE_OPTIONS="--dns-result-order=ipv4first"
 WORKDIR /app
 
 COPY package.json ./
-RUN npm install --no-audit --no-fund --loglevel=info
+RUN yarn install --network-concurrency 4 --network-timeout 30000
 
 COPY . .
 

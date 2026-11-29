@@ -19,6 +19,7 @@ async def list_tickets(
     office_id: int | None = None,
     work_type: WorkType | None = None,
     status: TicketStatus | None = None,
+    exclude_pending_approval: bool = False,
 ) -> list[MaintenanceTicketRead]:
     """List maintenance / cleaning / verification tickets with optional filters."""
     stmt = select(MaintenanceTicket).order_by(
@@ -31,6 +32,8 @@ async def list_tickets(
         stmt = stmt.where(MaintenanceTicket.work_type == work_type)
     if status is not None:
         stmt = stmt.where(MaintenanceTicket.status == status)
+    elif exclude_pending_approval:
+        stmt = stmt.where(MaintenanceTicket.status != TicketStatus.PENDING_APPROVAL)
 
     tickets = list((await db.scalars(stmt)).all())
     return [MaintenanceTicketRead.model_validate(t) for t in tickets]
@@ -70,20 +73,32 @@ async def create_ticket(
 async def update_ticket(
     db: AsyncSession, ticket_id: int, payload: MaintenanceTicketUpdate
 ) -> MaintenanceTicketRead:
-    """Update ticket fields; automatically sets completed_at when marked done."""
+    """Update ticket fields; records completion/approval timestamps and actors."""
     ticket = await db.get(MaintenanceTicket, ticket_id)
     if ticket is None:
         raise NotFoundError(f"Заявка id={ticket_id} не найдена")
 
+    previous_status = ticket.status
     update_data = payload.model_dump(exclude_unset=True)
     for field_name, value in update_data.items():
         setattr(ticket, field_name, value)
 
-    if (
-        payload.status == TicketStatus.DONE
-        and ticket.completed_at is None
-    ):
-        ticket.completed_at = datetime.now(timezone.utc)
+    now_utc = datetime.now(timezone.utc)
+    if payload.status == TicketStatus.DONE and ticket.completed_at is None:
+        ticket.completed_at = now_utc
+
+    if payload.status in (TicketStatus.OPEN, TicketStatus.REJECTED):
+        if ticket.approved_at is None:
+            ticket.approved_at = now_utc
+        if (
+            previous_status == TicketStatus.PENDING_APPROVAL
+            and payload.status == TicketStatus.OPEN
+            and (
+                not ticket.assignee
+                or "согласован" in ticket.assignee.lower()
+            )
+        ):
+            ticket.assignee = "Дежурный инженер службы ОЭЗ"
 
     await db.commit()
     await db.refresh(ticket)

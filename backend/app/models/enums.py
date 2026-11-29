@@ -81,9 +81,12 @@ class TicketPriority(StrEnum):
 class TicketStatus(StrEnum):
     """Maintenance ticket lifecycle status."""
 
+    PENDING_APPROVAL = "pending_approval"
+    OPEN = "open"
     NEW = "new"
     IN_PROGRESS = "in_progress"
     DONE = "done"
+    REJECTED = "rejected"
 
 
 class ReferenceCategory(StrEnum):

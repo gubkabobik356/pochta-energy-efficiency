@@ -52,6 +52,7 @@ class Office(Base):
     staff_count: Mapped[int] = mapped_column(Integer, nullable=False)
     daily_traffic: Mapped[int] = mapped_column(Integer, nullable=False)
     floors: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    year_built: Mapped[int | None] = mapped_column(Integer, nullable=True)
     working_hours: Mapped[str] = mapped_column(
         String(120),
         default="Пн-Пт 08:00-20:00, Сб 09:00-18:00",
