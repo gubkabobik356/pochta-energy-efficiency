@@ -340,7 +340,7 @@ export function OfficeDetailPage({ officeId }: OfficeDetailPageProps) {
               className="btn-soft text-xs"
             >
               <Camera className="h-4 w-4" />
-              Передать показания (OCR)
+              Передать показания
             </Link>
           )}
           {canEdit && (

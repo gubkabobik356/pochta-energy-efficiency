@@ -536,7 +536,7 @@ CUSTOM_FIELDS_DATA: list[tuple[CustomFieldEntityType, str, str, CustomFieldType,
         CustomFieldType.NUMBER,
         False,
     ),
-    (CustomFieldEntityType.OFFICE, "energy_audit_passed", "Пройден энергоаудит (261-ФЗ)", CustomFieldType.BOOLEAN, False),
+    (CustomFieldEntityType.OFFICE, "energy_audit_passed", "Пройден энергоаудит", CustomFieldType.BOOLEAN, False),
     (CustomFieldEntityType.OFFICE, "last_audit_date", "Дата последнего энергоаудита", CustomFieldType.DATE, False),
     (CustomFieldEntityType.OFFICE, "energy_class", "Класс энергоэффективности здания", CustomFieldType.TEXT, False),
     (CustomFieldEntityType.EQUIPMENT, "manufacturer", "Производитель оборудования", CustomFieldType.TEXT, False),
@@ -893,7 +893,7 @@ async def _seed_stage2_work_schedules(
             "description": (
                 "[rso_penalty] [heating] Зафиксировано нарушение температурного графика подачи теплоносителя "
                 "(факт подачи 74°C при температуре на улице -2°C, обратка 58°C). "
-                "Сформирован акт-претензия в адрес РСО на перерасчёт и штрафную компенсацию по ПП РФ №354."
+                "Сформирован акт-претензия в адрес РСО на перерасчёт и штрафную компенсацию."
             ),
             "ticket_type": TicketType.PLANNED,
             "work_type": WorkType.REPAIR,
@@ -912,7 +912,7 @@ async def _seed_stage2_work_schedules(
         {
             "postal_code": "344002",
             "title": "Плановая поверка электросчётчика Меркурий-230",
-            "description": "Обязательная периодическая поверка прибора учёта электроэнергии по 102-ФЗ.",
+            "description": "Обязательная периодическая поверка прибора учёта электроэнергии.",
             "ticket_type": TicketType.PLANNED,
             "work_type": WorkType.METER_VERIFICATION,
             "priority": TicketPriority.MEDIUM,
@@ -1437,7 +1437,7 @@ async def seed_database() -> None:
                 ),
                 (
                     f"Контроль сроков поверки приборов учёта ОПС {bp.postal_code}",
-                    "Сверка пломб, паспортов счётчиков электроэнергии, тепла и ХВС по 102-ФЗ.",
+                    "Сверка пломб, паспортов счётчиков электроэнергии, тепла и ХВС.",
                     WorkType.METER_VERIFICATION,
                     TicketPriority.MEDIUM if idx % 3 == 1 else TicketPriority.LOW,
                     TicketStatus.NEW if idx % 4 != 0 else TicketStatus.IN_PROGRESS,

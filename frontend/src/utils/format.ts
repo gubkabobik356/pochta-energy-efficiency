@@ -137,7 +137,7 @@ export const HEATING_TYPE_LABELS: Record<HeatingType, string> = {
 
 export const READING_SOURCE_LABELS: Record<ReadingSource, string> = {
   manual: "Вручную",
-  ocr_photo: "Фото OCR",
+  ocr_photo: "По фото",
   excel_import: "Импорт Excel",
 };
 
