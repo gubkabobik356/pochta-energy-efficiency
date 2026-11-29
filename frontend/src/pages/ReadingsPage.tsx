@@ -215,20 +215,20 @@ export function ReadingsPage() {
       setOcrConfirmedValue(String(result.recognized_value));
       if (result.is_fallback) {
         toast.warning(
-          "Применён Smart Fallback",
+          "Подставлено расчётное значение",
           "Проверьте предложенное значение перед подтверждением."
         );
       } else {
         toast.success(
           "Показание распознано",
-          `Значение: ${result.recognized_value} ${result.unit} (уверенность ${Math.round(
+          `Значение: ${result.recognized_value} ${result.unit} (точность ${Math.round(
             result.confidence * 100
           )}%).`
         );
       }
     } catch (err) {
       toast.error(
-        "Ошибка распознавания OCR",
+        "Не удалось распознать фото",
         err instanceof Error ? err.message : "Не удалось обработать фото"
       );
     } finally {
@@ -385,8 +385,8 @@ export function ReadingsPage() {
           <div className="inline-flex items-center gap-2 rounded-full bg-pochta-light px-3 py-1 text-xs font-semibold text-pochta-blue">
             <ScanLine className="h-3.5 w-3.5" />
             {showExcelPanel
-              ? "Локальный OCR + Smart Fallback + Пакетный Excel"
-              : "Локальный OCR + Smart Fallback + Ручной ввод"}
+              ? "Передача показаний по фото, вручную и из Excel"
+              : "Передача показаний по фото и вручную"}
           </div>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
             Учёт ресурсов и приём показаний
@@ -436,7 +436,7 @@ export function ReadingsPage() {
                 }`}
               >
                 <Camera className="h-4 w-4" />
-                Фото-распознавание (OCR)
+                По фото счётчика
               </button>
               <button
                 type="button"
@@ -598,7 +598,7 @@ export function ReadingsPage() {
                       : "Нажмите, чтобы загрузить фото циферблата счётчика"}
                   </span>
                   <span className="text-xs text-slate-500">
-                    PNG, JPG, WEBP · Локальная обработка pytesseract без облака
+                    Поддерживаются форматы PNG, JPG, WEBP
                   </span>
                 </label>
               </div>
@@ -632,7 +632,7 @@ export function ReadingsPage() {
                 <div className="space-y-4 rounded-2xl border border-pochta-blue/25 bg-white p-5 shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-bold text-slate-900">
-                      Результат распознавания OCR
+                      Распознанное показание
                     </h3>
                     <span
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
@@ -643,7 +643,7 @@ export function ReadingsPage() {
                             : "bg-red-50 text-red-700"
                       }`}
                     >
-                      Уверенность OCR: {confidencePct}%
+                      Точность распознавания: {confidencePct}%
                     </span>
                   </div>
 
@@ -669,7 +669,7 @@ export function ReadingsPage() {
                       <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                       <div>
                         <p className="font-bold text-amber-900">
-                          Активирован режим Smart Fallback
+                          Предложено расчётное значение
                         </p>
                         <p className="mt-0.5 leading-relaxed">
                           {ocrResult.message}
@@ -718,15 +718,6 @@ export function ReadingsPage() {
                       </p>
                     </div>
                   </div>
-
-                  {ocrResult.raw_ocr_text && (
-                    <p className="text-[11px] text-slate-500">
-                      Сырой текст OCR:{" "}
-                      <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700">
-                        {ocrResult.raw_ocr_text}
-                      </code>
-                    </p>
-                  )}
 
                   <button
                     type="button"

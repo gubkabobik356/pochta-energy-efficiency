@@ -53,9 +53,9 @@ def compute_office_completeness(office: Office) -> tuple[int, list[str]]:
     if cf.get("has_cameras") is None:
         missing.append("Не указано наличие камер видеонаблюдения")
 
-    # 4. Energy audit (261-FZ)
+    # 4. Energy audit
     if cf.get("energy_audit_passed") is not True:
-        missing.append("Не пройден энергоаудит (261-ФЗ)")
+        missing.append("Не пройден энергоаудит")
 
     # 5. Utility meters & verification dates
     if len(office.meters) < 3 or any(
