@@ -404,7 +404,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5">
                   <div className="border-b border-slate-100 bg-pochta-lighter/70 px-4 py-3">
                     <p className="text-xs font-bold uppercase tracking-wider text-pochta-dark">
-                      Демо-переключатель ролей (RBAC)
+                      Переключатель ролей
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-600">
                       Меню и доступные разделы подстраиваются под роль

@@ -610,7 +610,7 @@ export function ReferencesPage() {
               </div>
 
               <div>
-                <label className="label-base">Название поля (Label) *</label>
+                <label className="label-base">Название поля *</label>
                 <input
                   type="text"
                   required
@@ -629,7 +629,7 @@ export function ReferencesPage() {
               </div>
 
               <div>
-                <label className="label-base">Ключ поля (field_key) *</label>
+                <label className="label-base">Системный ключ поля *</label>
                 <input
                   type="text"
                   required
@@ -657,10 +657,10 @@ export function ReferencesPage() {
                   }
                   className="input-base"
                 >
-                  <option value="text">Текст (text)</option>
-                  <option value="number">Число (number)</option>
-                  <option value="date">Дата (date)</option>
-                  <option value="boolean">Флаг Да/Нет (boolean)</option>
+                  <option value="text">Текст</option>
+                  <option value="number">Число</option>
+                  <option value="date">Дата</option>
+                  <option value="boolean">Флаг Да/Нет</option>
                 </select>
               </div>
 
@@ -754,7 +754,7 @@ export function ReferencesPage() {
                   <thead className="bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
                     <tr>
                       <th className="px-5 py-3">Сущность</th>
-                      <th className="px-4 py-3">Название (Label)</th>
+                      <th className="px-4 py-3">Название</th>
                       <th className="px-4 py-3">Ключ</th>
                       <th className="px-4 py-3">Тип</th>
                       <th className="px-4 py-3 text-center">Обязательно</th>

@@ -803,9 +803,6 @@ export function OfficeDetailPage({ officeId }: OfficeDetailPageProps) {
                             <span className="ml-1 text-red-500">*</span>
                           )}
                         </span>
-                        <p className="text-[11px] text-slate-400">
-                          Ключ: <code>{def.field_key}</code>
-                        </p>
                       </div>
                       <input
                         id={inputId}
@@ -831,9 +828,6 @@ export function OfficeDetailPage({ officeId }: OfficeDetailPageProps) {
                       {def.is_required && (
                         <span className="ml-1 text-red-500">*</span>
                       )}
-                      <span className="ml-1.5 font-normal normal-case text-slate-400">
-                        ({def.field_key})
-                      </span>
                     </label>
                     <input
                       id={inputId}
