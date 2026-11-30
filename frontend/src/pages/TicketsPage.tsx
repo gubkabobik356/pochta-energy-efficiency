@@ -776,7 +776,7 @@ export function TicketsPage() {
                       <div className="flex items-center justify-between">
                         <span className="flex items-center gap-1 text-slate-500">
                           <Clock className="h-3.5 w-3.5" />
-                          Срок (due):
+                          Срок:
                         </span>
                         <span
                           className={`font-bold ${
