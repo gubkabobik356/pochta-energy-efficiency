@@ -250,6 +250,11 @@ frontend/dist/
 # ==========================================
 docker-compose.override.yml
 pgdata/
+postgres_data/
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
 
 # ==========================================
 # IDE & OS
