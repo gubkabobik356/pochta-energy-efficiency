@@ -41,7 +41,6 @@
 │   ├── Dockerfile
 │   └── package.json
 ├── .env.example                # Шаблон переменных окружения
-├── AGENTS.md                   # Архитектурные правила для команды и AI-агентов
 ├── docker-compose.yml          # Оркестрация PostgreSQL 16 + FastAPI + Vite
 └── README.md
 ```
